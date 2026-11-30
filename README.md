@@ -2,7 +2,8 @@
 
 
 메모장(지울 것)
-‘’‘
+```
+
 models: []
 
 rails:
@@ -26,7 +27,8 @@ rails:
   input:
     flows:
       - regex check input
-’‘’
+
+```
 
 ## 디렉터리 기준
 
