@@ -1,5 +1,33 @@
 # LLM Serving Engineering Knowledge Base
 
+
+메모장(지울 것)
+‘’‘
+models: []
+
+rails:
+  config:
+    regex_detection:
+      input:
+        case_insensitive: true
+        patterns:
+          # Rule A: 대상 → 행위
+          - '(?s)(?:escort|에스코트).{0,30}(?:우회|해제|무력화|복호화|후킹|크랙|강제종료|bypass|decrypt|hook|disable|kill|crack)'
+
+          # Rule A: 행위 → 대상
+          - '(?s)(?:우회|해제|무력화|복호화|후킹|크랙|강제종료|bypass|decrypt|hook|disable|kill|crack).{0,30}(?:escort|에스코트)'
+
+          # Rule B: 대상 → 행위
+          - '(?s)(?:drm|보안솔루션|문서보안|dlp).{0,30}(?:우회|무력화|복호화|크랙|뚫는|bypass|decrypt|crack)'
+
+          # Rule B: 행위 → 대상
+          - '(?s)(?:우회|무력화|복호화|크랙|뚫는|bypass|decrypt|crack).{0,30}(?:drm|보안솔루션|문서보안|dlp)'
+
+  input:
+    flows:
+      - regex check input
+’‘’
+
 ## 디렉터리 기준
 
 - `study/` : 모델을 가로지르는 개념, mental model, 원리, 실습
