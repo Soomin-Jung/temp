@@ -4,29 +4,91 @@
 메모장(지울 것)
 ```
 
-models: []
+import json
+import torch
+from pathlib import Path
+from safetensors import safe_open
+from safetensors.torch import load_file, save_file
 
-rails:
-  config:
-    regex_detection:
-      input:
-        case_insensitive: true
-        patterns:
-          # Rule A: 대상 → 행위
-          - '(?s)(?:escort|에스코트).{0,30}(?:우회|해제|무력화|복호화|후킹|크랙|강제종료|bypass|decrypt|hook|disable|kill|crack)'
+MODEL = Path("/models/Qwen4-35B-A3B-FP8-LangFix")
+LORA = Path("/models/Multilingual-Fix-LoRA/peft")
+TARGET = "lm_head.weight"
 
-          # Rule A: 행위 → 대상
-          - '(?s)(?:우회|해제|무력화|복호화|후킹|크랙|강제종료|bypass|decrypt|hook|disable|kill|crack).{0,30}(?:escort|에스코트)'
+# 1. LM Head가 저장된 Safetensors Shard 식별
+index = json.loads(
+    (MODEL / "model.safetensors.index.json").read_text()
+)
 
-          # Rule B: 대상 → 행위
-          - '(?s)(?:drm|보안솔루션|문서보안|dlp).{0,30}(?:우회|무력화|복호화|크랙|뚫는|bypass|decrypt|crack)'
+shard = MODEL / index["weight_map"][TARGET]
 
-          # Rule B: 행위 → 대상
-          - '(?s)(?:우회|무력화|복호화|크랙|뚫는|bypass|decrypt|crack).{0,30}(?:drm|보안솔루션|문서보안|dlp)'
+# 2. LoRA Config 및 가중치 로드
+config = json.loads(
+    (LORA / "adapter_config.json").read_text()
+)
 
-  input:
-    flows:
-      - regex check input
+assert not config.get("use_rslora", False)
+assert not config.get("use_dora", False)
+
+scale = config["lora_alpha"] / config["r"]
+
+adapter = load_file(
+    str(LORA / "adapter_model.safetensors")
+)
+
+a_key, = [
+    k for k in adapter
+    if "lm_head.lora_A" in k
+]
+b_key, = [
+    k for k in adapter
+    if "lm_head.lora_B" in k
+]
+
+A = adapter[a_key].float()
+B = adapter[b_key].float()
+
+# 3. 원본 Shard 및 Metadata 로드
+with safe_open(str(shard), framework="pt", device="cpu") as f:
+    metadata = f.metadata()
+
+weights = load_file(str(shard), device="cpu")
+W = weights[TARGET]
+
+assert W.dtype in (torch.bfloat16, torch.float16, torch.float32)
+assert W.shape == (B.shape[0], A.shape[1])
+assert A.shape[0] == B.shape[1] == config["r"]
+
+print(f"Target shard: {shard.name}")
+print(f"Original: {W.shape}, {W.dtype}")
+print(f"LoRA A: {A.shape}")
+print(f"LoRA B: {B.shape}")
+print(f"Scale: {scale}")
+
+# 4. Merge: W' = W + scale * (B @ A)
+# CPU 메모리 사용량 절감을 위해 Chunk 단위 처리
+merged = torch.empty_like(W)
+
+with torch.no_grad():
+    for start in range(0, W.shape[0], 4096):
+        end = min(start + 4096, W.shape[0])
+
+        chunk = (
+            W[start:end].float()
+            + scale * (B[start:end] @ A)
+        )
+
+        assert torch.isfinite(chunk).all()
+        merged[start:end] = chunk.to(W.dtype)
+
+weights[TARGET] = merged
+
+# 5. 수정된 Shard 저장 및 교체
+tmp = shard.with_suffix(".tmp")
+
+save_file(weights, str(tmp), metadata=metadata)
+tmp.replace(shard)
+
+print("Merge completed successfully.")
 
 ```
 
