@@ -148,7 +148,7 @@ GDN은 압축 기억이고 QSA는 과거 특정 위치의 K,V를 직접 다시 �
 ### 5.1 알고리즘
 
 1. token별 index key를 4-token micro-block 단위로 평균/압축한다. Query는 4개 head, key는 shared 1개, head dim=128.
-2. 현재 query로 과거 완료된 block의 관련도 점수를 계산한다. 개념적으로 q_idx·k_idx와 head별 score aggregation; 정확한 scoring/nonlinearity는 해당 backend의 코드와 논문을 확인한다.
+2. 현재 query로 과거 완료된 block의 관련도 점수를 계산한다. 개념적으로 q_idx·k_idx와 head별 score aggregation; 공개 reference는 head별 dot product의 ReLU 합을 √128로 나누어 점수화한다. compressed key는 mean → RMSNorm → group-start RoPE 순서로 생성한다. backend별 kernel은 별도 확인한다.
 3. 상위 512개 block을 선택한다. 즉 최대 2048개 완료-block 토큰과 현재 미완료 block(최대 3개).
 4. 선택된 토큰에 실제 QSA GQA(16 Q/2 KV, dim256)를 적용한다. causal mask 유지.
 5. sigmoid attention output gate 및 projection.
@@ -179,11 +179,11 @@ TP는 한 expert/projection 행렬을 GPU들에 분할, EP는 expert들을 GPU�
 
 ### 7.1 Gated residual
 
-기존 단일 residual [d] 대신 R[4,d]를 유지한다. read gate는 입력에 의존해 각 stream의 특징을 혼합하여 sublayer 입력 [d]를 만들고, write gate는 sublayer 출력 [d]를 stream별 scale로 기존 stream에 누적한다. 즉 네 개의 독립 모델을 실행하는 것이 아니다. lowrank 256의 gate를 사용하여 read/write projection 비용을 줄인다. 4×2048=8192 residual elements/token이고 두 sublayer×40번의 gating이 있다. 정확한 gate GEMM은 checkpoint의 실제 tensor shape 합산으로 확인한다 (아래 audit 실습). gated residual 논의 및 ablation은 [3]. 단일 residual 대비 activation traffic 증가, gradient 흐름 및 정보 분리의 이점 사이 tradeoff가 있다.
+기존 단일 residual [d] 대신 R[4,d]를 유지한다. read gate는 입력에 의존해 각 stream의 특징을 혼합하여 sublayer 입력 [d]를 만들고, write gate는 sublayer 출력 [d]를 stream별 scale로 기존 stream에 누적한다. 즉 네 개의 독립 모델을 실행하는 것이 아니다. lowrank 256의 gate를 사용하여 read/write projection 비용을 줄인다. 4×2048=8192 residual elements/token이고 두 sublayer×40번의 gating이 있다. 공개 reference에서 read gate의 down [256,8192], up [8192,256], write gate의 [4,8192] projection을 확인했다. Attention/MoE 각각 40회, final mixer는 write 없이 1회. 9장에 GEMM 회계를 포함하고, 실제 checkpoint shape는 audit한다. gated residual 논의 및 ablation은 [3]. 단일 residual 대비 activation traffic 증가, gradient 흐름 및 정보 분리의 이점 사이 tradeoff가 있다.
 
 ### 7.2 N-gram embedding
 
-일반 embedding이 현재 token ID 하나를 주소로 쓰는 것과 달리 PLE는 최근 2개/3개 token ID 조합을 hash해서 여러 table row를 읽는다. 각 n-gram 8개 head×128 dim, 16개 row를 concatenate하여 2048-dimensional local-pattern feature를 생성한다. hash collision 가능성이 있으나 다수 head가 서로 다른 정보를 학습한다. 두 번째 층에서 gated projection, short causal convolution으로 residual에 주입한다.
+일반 embedding이 현재 token ID 하나를 주소로 쓰는 것과 달리 PLE는 최근 2개/3개 token ID 조합을 hash해서 여러 table row를 읽는다. 각 n-gram 8개 head×128 dim, 16개 row를 concatenate하여 2048-dimensional local-pattern feature를 생성한다. hash collision 가능성이 있으나 다수 head가 서로 다른 정보를 학습한다. 두 번째 층에서 gated projection, short causal convolution으로 residual에 주입한다. Reference에서 embedding e[2048]→K[4,2048] 및 공유 V[2048], stream별 normalized Q/K dot score의 signed square root와 sigmoid로 V를 조절한다. 8192-channel depthwise conv는 kernel 4, dilation 3으로 9 positions의 history(8192×9×2=144 KiB, BF16 가정) 필요. 실제 cache allocation은 별도.
 
 테이블은 약 20.5B parameters이지만 token당 lookup은 2048 values(이상적 BF16 4096 bytes / FP8 2048 bytes). 전체 table에 GEMM하지 않는다. CPU pinned memory로 table을 offload하고 GPU layer 연산 중 side stream으로 gather를 겹치는 구현 [2]이 중요하다. CPU DRAM capacity, NUMA affinity, PCIe bandwidth/latency, pinned memory, pod memory limit을 별도로 고려한다. FP8 table 약 20.5 GB는 host RAM에 상주할 수 있으므로 GPU weight size와 분리한다. replica마다 중복되거나 TP ranks 간 공유되는지는 엔진 구현 확인. P/D handoff에는 hash 자체에 필요한 최근 token ID와 PLE convolution state 또는 이를 재구성할 충분한 정보도 필요하다.
 
@@ -239,20 +239,24 @@ with torch.no_grad():
 | GDN recurrence (근사) | 30×32×128×128×7 | 0.11010 |
 | QSA index dot | 10240×floor(t/4) | 길이 의존 |
 | QSA selected QK+AV | 163840×k(t) | 길이 의존 |
-| Gated residual/PLE/index projections, 기타 | tensor audit 필요 | 별도 |
+| Gated residual (80 sublayers + final mixer) | 2×[80×(2×8192×256+8192×4)+2×8192×256] | 0.68472 |
+| Indexer QK projection | 2×10×2048×(4+1)×128 | 0.02621 |
+| PLE key/value projection + depthwise conv | 2×2048×(8192+2048)+2×8192×4 | 0.04201 |
+| Shared expert gate | 2×40×2048 | 0.00016 |
+| Norm, elementwise gates, softmax, selection 등 | 별도 | 미계수 |
 
 GDN recurrence의 7계수: state decay 1, K^T S matvec 약2, rank1 update 약2, Q^T S 약2 FLOPs per state cell. delta subtraction/multiply와 L2 normalization, nonlinear gate 등 제외. QSA Q projection은 gated Q를 포함한 2×Hq×dh 가정으로 계산한다. 소스 및 checkpoint shape를 확인해 다른 경우 수정한다.
 
-**계수된 fixed subtotal ≈6.0024 GFLOPs/예측 위치** (LM head 포함). gated residual 등 미계수 항목이 있으므로 전체 확정값이 아닌 부분합이다. 정확한 실제 main checkpoint의 matrix weight inventory에 기반한 보정은 아래 실습으로 수행한다. active parameter가 embedding lookup, router, LM head, gated residual의 포함 여부를 설명하지 않으므로 단순 2×3B는 정확하지 않다.
+**계수된 fixed subtotal ≈6.75555 GFLOPs/예측 위치** (LM head 포함). 공개 GDN/MoE 및 Flash-Next 계열 reference 구현의 gate/indexer/PLE matrix shape까지 반영했다. Norm, softmax, elementwise gate, hash, top-k, quant/dequant, padding 등은 제외되므로 hardware executed FLOPs 확정값이 아니다. 실제 checkpoint inventory와 호출 횟수는 audit 실습으로 검증한다. active parameter가 embedding lookup, router, LM head, gated residual의 포함 여부를 설명하지 않으므로 단순 2×3B는 정확하지 않다.
 
 | Context t | index dot GF | sparse QK/AV GF | 계수된 합 GF (approx) |
 |---:|---:|---:|---:|
-| 1024 | 0.00262 | 0.16777 | 6.173 |
-| 8192 | 0.02097 | 0.33554 | 6.359 |
-| 32768 | 0.08389 | 0.33554 | 6.422 |
-| 131072 | 0.33554 | 0.33554 | 6.674 |
-| 262144 | 0.67109 | 0.33554 | 7.009 |
-| 1048576 | 2.68435 | 0.33554 | 9.022 |
+| 1024 | 0.00262 | 0.16777 | 6.926 |
+| 8192 | 0.02097 | 0.33554 | 7.112 |
+| 32768 | 0.08389 | 0.33554 | 7.175 |
+| 131072 | 0.33554 | 0.33554 | 7.427 |
+| 262144 | 0.67109 | 0.33554 | 7.762 |
+| 1048576 | 2.68435 | 0.33554 | 9.775 |
 
 표는 t가 4의 배수이고 index score를 전부 계산하는 단순 모델. 실제 짧은 길이 경로에서 indexer를 생략할 수 있다. 1M에서 index가 다시 비용을 증가시키는 현상이 핵심이다.
 
@@ -269,12 +273,12 @@ Indexer compressed keys: Ls×floor(t/4)×1×128×b_idx = 640 B/token (BF16), 320
 
 | t (tokens) | BF16 KV + BF16 index + GDN/conv GiB | NVFP4 (0.5625 B) + FP8 index + GDN/conv GiB |
 |---:|---:|---:|
-| 1024 | 0.0801 | 0.0657 |
+| 1024 | 0.0801 | 0.0658 |
 | 8192 | 0.2211 | 0.1064 |
-| 32768 | 0.7050 | 0.2455 |
-| 131072 | 2.6381 | 0.8017 |
-| 262144 | 5.2162 | 1.5439 |
-| 1048576 | 20.6849 | 5.9975 |
+| 32768 | 0.7045 | 0.2455 |
+| 131072 | 2.6381 | 0.8022 |
+| 262144 | 5.2162 | 1.5443 |
+| 1048576 | 20.6850 | 5.9975 |
 
 수치는 논리 payload 근사, NVFP4 scale 가정 명시. 공식 vLLM blog [2]는 1M context 약 8 GiB라고 보고한다. main-only 가정 결과 ~6 GiB를 실측 8 GiB와 동일시하면 안 된다. MTP cache, scale/padding, hybrid cache grouping, backend별 index/state layout 등 차이의 원인을 engine allocation에서 확인해야 한다. 1M의 10층 main BF16 KV만은 정확히 20 GiB.
 
@@ -374,7 +378,16 @@ qsa_proj = 2*Ls*d*(2*hq*dh + 2*hkv*dh + hq*dh)
 head = 2*v*d
 gdn_rec = 7*Lg*gv*dk*dv
 gdn_conv = 2*Lg*qkv*conv
-fixed = moe + router + gdn_proj + qsa_proj + head + gdn_rec + gdn_conv
+hc, rank = c["hc_count"], c["hc_lowrank"]
+wide = hc*d
+ple_dim = c["ple_embed_dim"]
+ple_layers = len(c["ple_layer_ids"])
+gr = 2*(2*L*(2*wide*rank + wide*hc) + 2*wide*rank)
+idx_proj = 2*Ls*d*(ih+ik)*idim
+ple = ple_layers*(2*ple_dim*(wide+d) + 2*wide*c["ple_conv_kernel_size"])
+shared_gate = 2*L*d
+fixed = (moe + router + gdn_proj + qsa_proj + head + gdn_rec + gdn_conv
+         + gr + idx_proj + ple + shared_gate)
 state = Lg*gv*dk*dv*4
 conv_state = Lg*qkv*(conv-1)*2
 def cost(t):
@@ -534,4 +547,4 @@ PDD correctness: deterministic greedy에서 동일 prompt와 seed로 colocated v
 
 ## 21. 검증 상태와 남은 불확실성
 
-공식 config, release 자료, GDN/MLP reference implementation, NIXL generic compatibility 및 LoRA 설명에 근거하여 작성했다. 실제 checkpoint 전체 tensor header를 읽지 않았으며 gated residual, index projections, PLE projections의 완전한 FLOP inventory 및 실제 vLLM QSA cache packing은 미검증이다. 운영 GPU에 접근하지 않았으므로 throughput/latency 및 Qwen4-specific PDD 지원 여부는 실험이 필요하다. 계산기는 교육용 논리 모델로 제공하며, 실측값을 대신하지 않는다. 실제 adapter revision 및 merge 스크립트는 확인되지 않았으므로 merge가 성공했다고 단정하지 않는다. 문서에서 명시적으로 선택한 기본 비교 기준은 text-only, MTP off, main cache, BF16 state 및 illustrative NVFP4 scale이다.
+공식 config, release 자료, GDN/MLP reference implementation, NIXL generic compatibility 및 LoRA 설명에 근거하여 작성했다. 실제 checkpoint 전체 tensor header를 읽지 않았다. gated residual, index projections, PLE projections는 공개 architecture lineage reference의 shape를 반영했지만 실제 checkpoint inventory 일치 및 vLLM QSA cache packing은 미검증이다. 운영 GPU에 접근하지 않았으므로 throughput/latency 및 Qwen4-specific PDD 지원 여부는 실험이 필요하다. 계산기는 교육용 논리 모델로 제공하며, 실측값을 대신하지 않는다. 실제 adapter revision 및 merge 스크립트는 확인되지 않았으므로 merge가 성공했다고 단정하지 않는다. 문서에서 명시적으로 선택한 기본 비교 기준은 text-only, MTP off, main cache, BF16 state 및 illustrative NVFP4 scale이다.
