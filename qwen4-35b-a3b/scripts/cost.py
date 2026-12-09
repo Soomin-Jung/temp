@@ -7,7 +7,7 @@ import json
 import math
 
 REFERENCE = dict(hidden_size=2048,vocab_size=248320,num_hidden_layers=40,
-    layer_types=["linear_attention"]*30+["full_attention"]*10,
+    layer_types=(["linear_attention"]*3+["full_attention"])*10,
     num_attention_heads=16,num_key_value_heads=2,head_dim=256,
     linear_num_key_heads=16,linear_num_value_heads=32,
     linear_key_head_dim=128,linear_value_head_dim=128,linear_conv_kernel_dim=4,
@@ -65,7 +65,7 @@ def self_test():
     _,fixed,cost,cache,prefill=model(REFERENCE)
     assert fixed==6755549184
     assert cost(131072)==(335544320,335544320)
-    assert cache(1048576,2,2)==22210314240 or math.isclose(cache(1048576,2,2)/2**30,20.684967041015625)
+    assert cache(1048576,2,2)==22210314240
     assert math.isclose(cache(131072,.5625,1)/2**30,.802154541015625)
     assert prefill(1)==fixed+sum(cost(1))
 
