@@ -23,7 +23,7 @@
 | experts / selected / shared | 256 / 8 / 1 |
 | expert intermediate sizes | 512 / 512 |
 | residual streams / gate rank | 4 / 256 |
-| PLE layer / n-gram | config [2] / bigram + trigram |
+| PLE layer / n-gram | 2 (1-based, 소스 확인) / bigram + trigram |
 | PLE heads per n-gram / dim | 8 / 128 (2048 total) |
 | max positions | 1,048,576 |
 | MTP layers | 1 |
@@ -44,7 +44,7 @@ flowchart TD
  H -. MTP proposal / verification .-> I
 ```
 
-PLE는 모든 반복마다 들어가는 것이 아니라 config ple_layer_ids=[2]에 해당하는 layer의 특수 주입이다. 각 GDN/QSA와 MoE sublayer 전후에는 gated residual이 붙는다. 위 그림은 개념도이며 MTP의 실제 입력은 hidden state 및 token embedding을 포함한다.
+PLE는 모든 반복마다 들어가는 것이 아니라 두 번째 decoder layer (1-based)의 특수 주입이다. 각 GDN/QSA와 MoE sublayer 전후에는 gated residual이 붙는다. 위 그림은 개념도이며 MTP의 실제 입력은 hidden state 및 token embedding을 포함한다.
 
 파라미터 회계: 모델 카드의 35B main + 약 20B PLE + 약 2B MTP와 HF의 약 3.8B active 설명을 구분한다. 약 56~57B checkpoint는 저장되는 전체 tensor의 규모, A3B는 명목 활성 규모다. embedding/LM head/vision/MTP를 포함하는 정의에 따라 달라지므로 실제 FLOPs는 각 projection으로 계산한다. 공식 vLLM 공개 수치는 BF16 model 72.7 GB + table 41 GB, FP8 model 39.7 GB + table 20.5 GB이다. GPU resident footprint는 CPU table offload와 quantization 및 MTP 사용 여부에 좌우된다.
 
@@ -68,7 +68,7 @@ S_new = Sbar + outer(k, delta)           # overwrite-like update
 o = S_new.T @ q                         # read
 ```
 
-이는 학습 시 optimizer가 모델 weight를 업데이트하는 과정이 아니라 **inference 중 요청별 state를 갱신하는 recurrence**이다. β와 α는 입력에 의해 바뀐다. 실제 코드에서 β=sigmoid(b), log-decay g=-exp(A_log)*softplus(a+dt_bias), α=exp(g). Q/K normalization 및 output gate도 사용한다. [4]의 Qwen4MoeTextGatedDeltaNet 및 torch_recurrent_gated_delta_rule 참조.
+이는 학습 시 optimizer가 모델 weight를 업데이트하는 과정이 아니라 **inference 중 요청별 state를 갱신하는 recurrence**이다. β와 α는 입력에 의해 바뀐다. 실제 코드에서 β=sigmoid(b), log-decay g=-exp(A_log)*softplus(a+dt_bias), α=exp(g). Q/K L2 normalization, Q의 1/√128 scaling 및 output gate도 사용한다. [4]의 Qwen4MoeTextGatedDeltaNet 및 torch_recurrent_gated_delta_rule 참조.
 
 예제: d_k=d_v=2, S=0, α=1, β=1, k=[1,0], v=[3,5]. outer(k,v)=[[3,5],[0,0]]. 동일한 k로 v=[7,8]을 주면 delta=[4,3], 상태의 첫 행은 [7,8]이 된다. 단순 누적은 [10,13]이 되어 기존 연상을 덮어쓰지 못한다. key가 직교하지 않으면 상호 간섭할 수 있다. GDN은 모든 토큰의 완전한 복사본을 보존하지 않는다.
 
@@ -102,7 +102,7 @@ Index의 block 크기 4와 vLLM paged cache의 물리 block-size는 서로 다�
 
 ### 5.2 길이별 복잡도
 
-완료 block 수 m=floor(t/4), 실제 선택 토큰 k(t)=min(m,512)*4+t%4. index dot-product의 근사 FLOPs는 2×4×128×m×10=10240m. 실제 sparse attention matmul은 4×16×256×k(t)×10=163840k(t). 짧은 문맥에서 selection을 생략하는 최적화 가능; indexer projection, top-k, softmax, nonlinear activation, memory gather 제외. 따라서 decode의 attention 본체는 O(min(t,2048)), indexer는 O(t/4). naive prefill index score 전체 합은 O(T²/4), sparse 본체는 O(T×2048). QSA 전체를 무조건 O(T)이라고 말하면 틀린다.
+완료 block 수 m=floor(t/4), 실제 선택 토큰 k(t)=min(m,512)*4+t%4. index dot-product의 근사 FLOPs는 2×4×128×m×10=10240m. 실제 sparse attention matmul은 4×16×256×k(t)×10=163840k(t). 짧은 문맥에서 selection을 생략하는 최적화 가능; indexer projection, top-k, softmax, nonlinear activation, memory gather 제외. 여기서 sparse kernel의 논리적 유효 연산만 센다. Transformers eager fallback은 top-k 결과를 dense mask로 구성하여 실제 dense score matmul을 할 수 있으므로 동일한 FLOP 절감이 자동 보장되지는 않는다. 따라서 decode의 attention 본체는 O(min(t,2048)), indexer는 O(t/4). naive prefill index score 전체 합은 O(T²/4), sparse 본체는 O(T×2048). QSA 전체를 무조건 O(T)이라고 말하면 틀린다.
 
 1,048,576 토큰에서 index dot ≈2.684 GFLOPs/새 토큰, sparse QK/AV ≈0.336 GFLOPs. 인덱싱 최적화로 실제 실행 비용이 달라질 수 있다. MTP iteration의 index reuse도 별도 효과다. 비교: 10개 full GQA 레이어에서 같은 길이를 모두 읽는다면 약 171.8 GFLOPs/토큰 (QK/AV만).
 
@@ -132,20 +132,54 @@ TP는 한 expert/projection 행렬을 GPU들에 분할, EP는 expert들을 GPU�
 
 ### 7.2 N-gram embedding
 
-일반 embedding이 현재 token ID 하나를 주소로 쓰는 것과 달리 PLE는 최근 2개/3개 token ID 조합을 hash해서 여러 table row를 읽는다. 각 n-gram 8개 head×128 dim, 16개 row를 concatenate하여 2048-dimensional local-pattern feature를 생성한다. hash collision 가능성이 있으나 다수 head가 서로 다른 정보를 학습한다. 설정된 PLE 층에서 gated projection, short causal convolution으로 residual에 주입한다. Reference에서 embedding e[2048]→K[4,2048] 및 공유 V[2048], stream별 normalized Q/K dot score의 signed square root와 sigmoid로 V를 조절한다. 8192-channel depthwise conv는 kernel 4, dilation 3으로 9 positions의 history(8192×9×2=144 KiB, BF16 가정) 필요. 실제 cache allocation은 별도.
+일반 embedding이 현재 token ID 하나를 주소로 쓰는 것과 달리 PLE는 최근 2개/3개 token ID 조합을 hash해서 여러 table row를 읽는다. 각 n-gram 8개 head×128 dim, 16개 row를 concatenate하여 2048-dimensional local-pattern feature를 생성한다. hash collision 가능성이 있으나 다수 head가 서로 다른 정보를 학습한다. 실제 구현은 token ID×position별 multiplier를 XOR로 혼합하고, head별 약 1천만 규모의 서로 다른 소수(prime)로 나눈 나머지에 head offset을 더한다. 이전 두 token ID는 cache에 저장하며 EOS/packed sequence 경계는 넘지 않는다. 두 번째 층에서 gated projection, short causal convolution으로 residual에 주입한다. Reference에서 embedding e[2048]→K[4,2048] 및 공유 V[2048], stream별 normalized Q/K dot score의 signed square root와 sigmoid로 V를 조절한다. 8192-channel depthwise conv는 kernel 4, dilation 3으로 9 positions의 history(8192×9×2=144 KiB, BF16 가정) 필요. 실제 cache allocation은 별도.
 
 테이블은 약 20.5B parameters이지만 token당 lookup은 2048 values(이상적 BF16 4096 bytes / FP8 2048 bytes). 전체 table에 GEMM하지 않는다. CPU pinned memory로 table을 offload하고 GPU layer 연산 중 side stream으로 gather를 겹치는 구현 [2]이 중요하다. CPU DRAM capacity, NUMA affinity, PCIe bandwidth/latency, pinned memory, pod memory limit을 별도로 고려한다. FP8 table 약 20.5 GB는 host RAM에 상주할 수 있으므로 GPU weight size와 분리한다. replica마다 중복되거나 TP ranks 간 공유되는지는 엔진 구현 확인. P/D handoff에는 hash 자체에 필요한 최근 token ID와 PLE convolution state 또는 이를 재구성할 충분한 정보도 필요하다.
 
 ---
 
-## 아키텍처를 관통하는 네 가지 설계 축
+## 아키텍처를 관통하는 다섯 가지 설계 축
 
 | 기술 | 바꾼 대상 | 얻는 효과 | 대가 |
 |---|---|---|---|
 | GDN | 과거 K/V 전체 → 연상 기억 행렬 | 고정 크기 상태 | 정확한 과거 토큰 복원 불가, recurrent traffic |
 | QSA | 모든 K/V 읽기 → 선택된 K/V 읽기 | 장문 QK/AV 비용 절감 | index scan, 전체 KV 보존, gather |
 | MoE | 모든 FFN weight 활성 → 일부 expert 활성 | capacity 대비 작은 연산량 | expert weight residency, 불균형, 통신 |
+| GR | 단일 residual → 4 streams와 gated mixing | 입력별 정보 혼합·주입 | 추가 projection, activation traffic |
 | PLE | 국소 패턴 → hashed lookup | 대규모 저연산 기억 | CPU DRAM/PCIe, hash collision |
+
+## 실제 소스와 수식의 대응
+
+2026-12-09에 읽은 [Qwen4 Transformers 구현](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py) (blob SHA `24925750f88ca2b5887164335cdaf8fa989c921e`)에 다음 내용을 직접 대조했다. GitHub main은 이후 변경될 수 있다.
+
+| 구현 | 함수 및 위치 | 확인 내용 |
+|---|---|---|
+| GDN recurrence | [385–449](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py#L385-L449) | grouped value head, FP32, decay → delta → read |
+| GDN projection | [461–561](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py#L461-L561) | QKV/Z/A/B, depthwise conv |
+| MoE | [707–745](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py#L707-L745) | softmax/top-k, shared expert sigmoid gate |
+| N-gram | [796–908](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py#L796-L908) | hash, prime mod, EOS boundary, 2-token history |
+| PLE | [912–991](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py#L912-L991) | key/value projection, gated signed-root, dilated conv |
+| QSA | [1184–1247](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py#L1184-L1247), [1295–1362](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py#L1295-L1362), [1402–1470](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py#L1402-L1470) | compression/partial tail, QK index, gated Q |
+| GR + layer | [1494–1575](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py#L1494-L1575) | low-rank gates 및 두 번째 layer PLE |
+| Full forward | [1663–1683](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py#L1663-L1683) | embedding repeat, 40층, final mixer |
+
+### Gated residual 수식
+
+$R\in\mathbb R^{4\times2048}$를 stream별 RMSNorm한 결과를 $\widetilde R$라 한다. flatten된 입력 $r$에 대해
+
+$g=\sigma(W_{up}\,\mathrm{SiLU}(W_{down}r/4)),$
+$x=\frac14\sum_{j=1}^{4}g_j\odot\widetilde R_j,$
+$u=2\sigma(W_{inject}r/4),\qquad R'_j=R_j+u_j f(x).$
+
+$g$는 8192개의 feature-wise gate, $u$는 4개의 scalar injection gate다. 마지막 mixer는 injection이 없다. 따라서 4 streams는 독립 transformer 4개가 아니다.
+
+### N-gram table 크기의 유도
+
+2-gram 및 3-gram 각각 8개 head, head당 약 10M rows × 128 dimensions.
+
+$16\times10^7\times128=20.48\times10^9\ \mathrm{parameters}$
+
+실제 prime size 및 divisor padding 때문에 정확한 수치는 소폭 다르다. Token마다 읽는 값은 16 rows×128=2048 elements뿐이다. 20B 전체가 매 token에 활성되는 GEMM은 없다.
 
 ## GDN: recurrence를 affine transformation으로 유도
 
