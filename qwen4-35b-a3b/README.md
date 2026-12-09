@@ -43,7 +43,7 @@ flowchart LR
 flowchart TD
  X["Token ID"] --> E["Embedding: 2048"]
  E --> R["4 residual streams"]
- N["Hashed N-gram table<br/>Host memory offload"] -.-> L2["PLE injection: config [2]"]
+ N["Hashed N-gram table<br/>Host memory offload"] -.-> L2["Layer 2: PLE + GDN + MoE"]
  R --> L1["GDN + MoE"]
  L1 --> L2
  L2 --> L3["GDN + MoE: remaining linear layers"]
@@ -62,7 +62,7 @@ flowchart TD
  class H,S,D out;
 ```
 
-개념도: 전체 40 layers, GDN 30 / QSA 10 (3:1 반복). PLE는 config에 지정된 단일 layer에서만 주입하며 정확한 0/1-based 해석은 소스 대조 대상이다. 그림은 layer-by-layer 실행 그래프가 아니다.
+개념도: 전체 40 layers, GDN 30 / QSA 10 (3:1 반복). PLE는 1-based 두 번째 layer의 attention 이전에 주입된다. Transformers DecoderLayer의 layer_idx+1 조건으로 확인했다. 그림은 layer-by-layer 실행 그래프가 아니다.
 
 | 모델의 특징 | 의미 |
 |---|---|
@@ -87,7 +87,7 @@ flowchart TD
 
 [유도식 및 가정 → 04단원](chapters/04-performance.md)
 
-- **FLOPs:** 약 6.756 GFLOPs는 계수된 fixed subtotal; QSA index/attention을 추가한다. 일부 projection shape는 계열 reference에 기반하므로 checkpoint audit가 필요하다.
+- **FLOPs:** 약 6.756 GFLOPs는 계수된 fixed subtotal; QSA index/attention을 추가한다. 주요 projection shape는 Qwen4 Transformers 구현과 대조했으며 실제 checkpoint audit 및 kernel profiling은 남아 있다.
 - **Cache:** QSA selection budget 2048은 읽기 제한이지 저장 제한이 아니다. 공식 vLLM 보고는 1Mi context 약 8 GiB로, 위 논리 payload와 구분한다.
 - **LM Head:** 정적 병합은 원본에 delta를 더한 weight로 바꾸는 것이다. 같은 shape를 유지하므로 추가 LoRA GEMM이 없지만 출력 분포가 바뀐다.
 - **PDD:** A3B만으로 결정하지 않는다. Colocated chunked prefill과 동일 GPU/SLO에서 비교한다.
