@@ -137,6 +137,22 @@ $$M_{GDNrw}=2\times60\ \mathrm{MiB}$$
 
 1M NVFP4/FP8에서 main KV selected read는 약 11.25 MiB, index scan은 320 MiB, GDN read/write 120 MiB. 이들을 합하면 약 451 MiB/step(activation, weight, metadata, duplicated reads 제외). 128Ki에서는 index scan이 40 MiB다. **용량의 지배항과 traffic의 지배항이 다를 수 있다.** 단, head별 재읽기, tile 정렬 및 cache locality에 따라 실제 HBM bytes는 달라진다.
 
+## 종합 예제 · 128Ki prompt + 2Ki output 한 건의 비용
+
+**조건:** text-only, prefix hit 없음, MTP off, output 2048 tokens, BF16 recurrent state, NVFP4 KV + FP8 index. 본 교재의 유효 FLOP 근사식을 그대로 사용한다.
+
+| 작업 | 산출값 |
+|---|---:|
+| Prefill (131,072 positions + LM head 1회) | 817.81 TFLOPs |
+| Decode (첫 출력 이후 2,047 positions) | 15.21 TFLOPs |
+| Prefill / decode 총 수학적 연산량 비율 | 53.8배 |
+| P/D handoff 논리 cache payload | 0.861 GB (0.802 GiB) |
+| 전송 하한 (실효 25 GB/s 가정) | 34.5 ms |
+
+Prefill의 수학적 작업량이 훨씬 큰데도 decode가 E2E latency의 큰 비중을 차지할 수 있다. Prefill은 많은 position을 batched GEMM으로 실행하는 반면 decode는 sequential iterations이고 weight/state/launch 비용이 반복된다. 예를 들어 2047회의 iteration이 각각 3 ms라면 decode만 6.141 s다(가상 latency). 따라서 **FLOPs 비율을 GPU 배분 비율로 쓰면 안 된다.**
+
+재현: `python scripts/cost.py --context 131072 --prefill`. Decode 총량은 스크립트의 `model(c)`에서 반환하는 `fixed`와 `cost(t)`로 t=131073…133119를 합산한다. PDD 적용 여부는 [05단원](05-serving.md)의 GPU/SLO 고정 비교로 판단한다.
+
 ## GPU 배치 예제: H100 · H200 · B300
 
 | GPU (SXM 기준) | 명목 HBM | 최대 HBM bandwidth |
