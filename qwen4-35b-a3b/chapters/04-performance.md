@@ -26,7 +26,7 @@
 
 GDN recurrence의 7계수: state decay 1, K^T S matvec 약2, rank1 update 약2, Q^T S 약2 FLOPs per state cell. delta subtraction/multiply와 L2 normalization, nonlinear gate 등 제외. QSA Q projection은 gated Q를 포함한 2×Hq×dh 가정으로 계산한다. 소스 및 checkpoint shape를 확인해 다른 경우 수정한다.
 
-**계수된 fixed subtotal ≈6.75555 GFLOPs/예측 위치** (LM head 포함). 공개 GDN/MoE 및 Flash-Next 계열 reference 구현의 gate/indexer/PLE matrix shape까지 반영했다. Norm, softmax, elementwise gate, hash, top-k, quant/dequant, padding 등은 제외되므로 hardware executed FLOPs 확정값이 아니다. 실제 checkpoint inventory와 호출 횟수는 audit 실습으로 검증한다. active parameter가 embedding lookup, router, LM head, gated residual의 포함 여부를 설명하지 않으므로 단순 2×3B는 정확하지 않다.
+**계수된 fixed subtotal ≈6.75555 GFLOPs/예측 위치** (LM head 포함). Qwen4 Transformers 실제 공개 구현의 gate/indexer/PLE matrix shape까지 직접 대조했다 (02단원 소스 위치 참조). Norm, softmax, elementwise gate, hash, top-k, quant/dequant, padding 등은 제외되므로 hardware executed FLOPs 확정값이 아니다. 실제 checkpoint inventory와 호출 횟수는 audit 실습으로 검증한다. active parameter가 embedding lookup, router, LM head, gated residual의 포함 여부를 설명하지 않으므로 단순 2×3B는 정확하지 않다.
 
 | Context t | index dot GF | sparse QK/AV GF | 계수된 합 GF (approx) |
 |---:|---:|---:|---:|
@@ -123,7 +123,7 @@ $$F_{prefill}(T)\approx T f_b+f_{head}+\sum_{t=1}^{T}[F_{idx}(t)+F_{sparse}(t)]$
 | FP8 compressed index | 0.3125 GiB |
 | FP32 GDN + BF16 conv | 0.05997 GiB |
 
-즉 80→20 GiB는 **attention layer 감소**, 20→5.625 GiB는 **KV quantization** 덕분이다. Sparse selection 자체는 K/V 저장량을 2048 tokens로 낮추지 않는다. 공식 vLLM 보고 8 GiB와 위 main-only 합 약 6 GiB의 차이는 실제 cache allocator와 layout을 조사할 대상이다.
+즉 80→20 GiB는 **attention layer 감소**, 20→5.625 GiB는 **KV quantization** 덕분이다. Sparse selection 자체는 K/V 저장량을 2048 tokens로 낮추지 않는다. 공식 vLLM 보고 8 GiB와 위 main-only 합 약 6 GiB의 차이는 실제 cache allocator와 layout을 조사할 대상이다. 공식 수치가 어느 세부 항목을 얼마나 포함하는지는 확인하지 않았으므로 차이의 원인을 확정하지 않는다.
 
 ## Decode HBM traffic 모델: 선택된 KV와 전체 index scan
 
@@ -135,7 +135,7 @@ $$M_{idxread}=10\times\lfloor t/4\rfloor\times128\times b_{idx}$$
 
 $$M_{GDNrw}=2\times60\ \mathrm{MiB}$$
 
-1M NVFP4/FP8에서 main KV selected read는 약 11.25 MiB, index scan은 320 MiB, GDN read/write 120 MiB. 이들을 합하면 약 451 MiB/step(activation, weight, metadata, duplicated reads 제외). 128Ki에서는 index scan이 40 MiB다. **용량의 지배항과 traffic의 지배항이 다를 수 있다.**
+1M NVFP4/FP8에서 main KV selected read는 약 11.25 MiB, index scan은 320 MiB, GDN read/write 120 MiB. 이들을 합하면 약 451 MiB/step(activation, weight, metadata, duplicated reads 제외). 128Ki에서는 index scan이 40 MiB다. **용량의 지배항과 traffic의 지배항이 다를 수 있다.** 단, head별 재읽기, tile 정렬 및 cache locality에 따라 실제 HBM bytes는 달라진다.
 
 ## GPU 배치 예제: H100 · H200 · B300
 
