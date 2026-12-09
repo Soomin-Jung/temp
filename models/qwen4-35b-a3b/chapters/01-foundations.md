@@ -129,7 +129,7 @@ Decode에서 새 query가 길이 $t$를 참조한다면 $4H_qDt$이다. **마스
 
 $$q=[1,2],\quad k=[3,4],\quad v=[5,6]$$
 
-$$qk^\top=11,\qquad k^\top v=\begin{bmatrix}15&18\\20&24\end{bmatrix}$$
+$q^\top k=11,\qquad kv^\top=\begin{bmatrix}15&18\\20&24\end{bmatrix}$
 
 내적은 하나의 scalar 점수, 외적은 하나의 matrix 상태를 만든다. 이 차이가 QSA와 GDN의 구조적 출발점이다.
 
