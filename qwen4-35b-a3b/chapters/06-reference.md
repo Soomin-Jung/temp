@@ -153,9 +153,21 @@ for p in sorted(root.rglob("*.safetensors")):
 
 ## 21. 검증 상태와 남은 불확실성
 
-공식 config, release 자료, GDN/MLP reference implementation, NIXL generic compatibility 및 LoRA 설명에 근거하여 작성했다. 실제 checkpoint 전체 tensor header를 읽지 않았다. gated residual, index projections, PLE projections는 공개 architecture lineage reference의 shape를 반영했지만 실제 checkpoint inventory 일치 및 vLLM QSA cache packing은 미검증이다. 운영 GPU에 접근하지 않았으므로 throughput/latency 및 Qwen4-specific PDD 지원 여부는 실험이 필요하다. 계산기는 교육용 논리 모델로 제공하며, 실측값을 대신하지 않는다. 실제 adapter revision 및 merge 스크립트는 확인되지 않았으므로 merge가 성공했다고 단정하지 않는다. 문서에서 명시적으로 선택한 기본 비교 기준은 text-only, MTP off, main cache, BF16 state 및 illustrative NVFP4 scale이다.
+공식 config, release 자료, GDN/MLP reference implementation, NIXL generic compatibility 및 LoRA 설명에 근거하여 작성했다. 실제 checkpoint 전체 tensor header를 읽지 않았다. gated residual, index projections, PLE projections는 실제 Qwen4 Transformers 공개 구현의 shape를 직접 대조했지만 실제 checkpoint inventory 일치 및 vLLM QSA cache packing은 미검증이다. 운영 GPU에 접근하지 않았으므로 throughput/latency 및 Qwen4-specific PDD 지원 여부는 실험이 필요하다. 계산기는 교육용 논리 모델로 제공하며, 실측값을 대신하지 않는다. 실제 adapter revision 및 merge 스크립트는 확인되지 않았으므로 merge가 성공했다고 단정하지 않는다. 문서에서 명시적으로 선택한 기본 비교 기준은 text-only, MTP off, main cache, BF16 state 및 illustrative NVFP4 scale이다.
 
 ---
+
+## 실행 가능한 실습 파일
+
+- [cost.py](../scripts/cost.py): 표준 라이브러리만 사용하며 기본 config, 사용자 config, context, cache dtype, concurrency 및 approximate prefill 옵션을 제공한다.
+- [inventory.py](../scripts/inventory.py): 로컬 checkpoint header를 읽어 TSV를 출력한다.
+
+```bash
+cd qwen4-35b-a3b
+python scripts/cost.py --context 8192 131072 1048576 --sequences 32 --kv nvfp4 --index fp8 --prefill
+python scripts/cost.py /path/to/config.json
+python scripts/inventory.py /path/to/checkpoint > inventory.tsv
+```
 
 ## 근거의 수준
 
@@ -167,7 +179,7 @@ for p in sorted(root.rglob("*.safetensors")):
 | Reported | 외부 발표의 측정치; 자체 재현하지 않음 |
 | Measured | 운영 환경에서 직접 검증한 값 — 본 교재에는 없음 |
 
-FLOPs 및 cache 표는 Derived. Gated residual 및 PLE의 일부 세부 shape는 Reference. 공식 8 GiB/1M 및 B300 속도는 Reported. Config의 ple_layer_ids=[2]는 원본 값을 기준으로 보존한다. 실제 injection 위치의 0/1-based 해석은 구현 확인이 필요하다.
+FLOPs 및 cache 표는 Derived. Gated residual 및 PLE의 세부 projection shape는 실제 Qwen4 Transformers reference에서 재확인했다. 공식 8 GiB/1M 및 B300 속도는 Reported. Config의 ple_layer_ids=[2]는 실제 DecoderLayer의 layer_idx+1 조건으로 1-based 두 번째 layer임을 확인했다.
 
 ## 명확한 미검증 범위
 
