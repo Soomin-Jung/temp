@@ -139,7 +139,7 @@ $$M_{GDNrw}=2\times60\ \mathrm{MiB}$$
 
 ## 종합 예제 · 128Ki prompt + 2Ki output 한 건의 비용
 
-**조건:** text-only, prefix hit 없음, MTP off, output 2048 tokens, BF16 recurrent state, NVFP4 KV + FP8 index. 본 교재의 유효 FLOP 근사식을 그대로 사용한다.
+**조건:** text-only, prefix hit 없음, MTP off, output 2048 tokens, FP32 recurrent state, NVFP4 KV + FP8 index. 본 교재의 유효 FLOP 근사식을 그대로 사용한다.
 
 | 작업 | 산출값 |
 |---|---:|
