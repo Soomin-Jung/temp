@@ -14,14 +14,14 @@
 
 SIF 빌드 가능한 **관리 빌드 머신** 또는 Ubuntu 24.04 빌드 컨테이너에서 수행한다. 일반 X11 로그인 노드에서 \`apt install\`하지 않는다. upstream Linux release CI도 Ubuntu 24.04를 사용한다.
 
-\`\`\`bash
+```bash
 sudo apt-get update
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   build-essential ca-certificates curl git file wget pkg-config \
   libasound2-dev libayatana-appindicator3-dev libgtk-3-dev \
   librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev \
   patchelf xdg-utils
-\`\`\`
+```
 
 원본 Buzz 저장소는 [Hermit](https://cashapp.github.io/hermit/)으로 **Rust 1.95.0**, Node, pnpm 11.4.0을 고정한다. \`source ./bin/activate-hermit\`로 초기화하며 첫 실행 시 지정 툴체인을 다운로드해야 한다. 기업 인증서로 빌드망 egress가 TLS inspection 되는 경우 **빌드 환경의 CA도 먼저 등록**한다.
 
@@ -29,7 +29,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
 
 **실행 중인 앱과 소스의 정확한 버전 일치가 필수.** \`main\`을 무작정 빌드하면 Relay/API/Sidecar의 버전 차이와 신규 기능 차이까지 섞인다.
 
-\`\`\`bash
+```bash
 # SIF에 입력했던 원본 공식 .deb에서 읽는다. 예: 0.5.28
 dpkg-deb -f /path/to/original/Buzz.deb Version
 
@@ -39,7 +39,7 @@ cd buzz
 git fetch --tags
 git checkout "desktop-v${VERSION}"
 git rev-parse HEAD
-\`\`\`
+```
 
 해당 \`desktop-v<version>\` 태그가 없으면 releases의 tag/release commit SHA로 이동한다. \`git checkout main\`으로 대체하지 않는다.
 
@@ -47,7 +47,7 @@ git rev-parse HEAD
 
 방법 A: 통합 스크립트 [build-patched-buzz-deb.sh](build-patched-buzz-deb.sh) 사용. \`temp\` 저장소를 별도 checkout하거나 raw 파일을 받아서 사용한다.
 
-\`\`\`bash
+```bash
 # block/buzz root에서
 curl -fsSLo /tmp/buzz-tls-native-roots.patch \
   https://raw.githubusercontent.com/Soomin-Jung/temp/main/docs/operations/buzz-hpc/singularity/buzz-tls-native-roots.patch
@@ -58,11 +58,11 @@ curl -fsSLo /tmp/build-patched-buzz-deb.sh \
 bash /tmp/build-patched-buzz-deb.sh \
   /tmp/buzz-tls-native-roots.patch \
   /path/to/singularity-build-dir
-\`\`\`
+```
 
 방법 B: 핵심 명령을 수동으로 실행한다.
 
-\`\`\`bash
+```bash
 # block/buzz root
 git apply --check /tmp/buzz-tls-native-roots.patch
 git apply /tmp/buzz-tls-native-roots.patch
@@ -85,29 +85,29 @@ pnpm install --frozen-lockfile
 ls -lh desktop/src-tauri/target/release/bundle/deb/*.deb
 cp desktop/src-tauri/target/release/bundle/deb/*.deb \
    /path/to/singularity-build-dir/Buzz.deb
-\`\`\`
+```
 
 수동 작업에서 \`pnpm tauri build\`는 \`desktop\` 디렉터리에서 실행한다. 또한 \`--features mesh-llm\`은 현재 Local ACP와 WSS 패치를 적용하기 위한 필수 feature가 아니므로 이 스크립트에서 제외한다. 만약 기존 배포판에서 \`mesh-llm\` 기능 자체를 사용했다면, 동일한 기능 집합을 유지하도록 \`--features mesh-llm\`을 추가한다.
 
 빌드된 \`.deb\`가 지정된 원본 태그 버전인지 검증한다.
 
-\`\`\`bash
+```bash
 dpkg-deb -f /path/to/singularity-build-dir/Buzz.deb Version
 sha256sum /path/to/singularity-build-dir/Buzz.deb
-\`\`\`
+```
 
 ## 5. 기존 Buzz.def로 SIF 재빌드
 
 \`/path/to/singularity-build-dir/\`에 다음이 존재해야 한다.
 
-\`\`\`text
+```text
 Buzz.def
 Buzz.deb                  # 이번에 패치된 .deb
 company-root-ca.crt       # 승인된 PEM 사내 Root CA, 사설키 금지
 node-v24.18.0-linux-x64.tar.xz
-\`\`\`
+```
 
-\`\`\`bash
+```bash
 cd /path/to/singularity-build-dir
 apptainer build Buzz-with-internal-ca.sif Buzz.def
 # 또는 singularity build Buzz-with-internal-ca.sif Buzz.def
@@ -117,13 +117,13 @@ apptainer exec --cleanenv Buzz-with-internal-ca.sif sh -c '
     /usr/local/share/ca-certificates/company-root-ca.crt
   echo "SSL_CERT_FILE=$SSL_CERT_FILE"
 '
-\`\`\`
+```
 
 기존 SIF가 작업 중이라면 덮어쓰지 말고 별도 버전 디렉터리에 업로드해 \`/nfs/apps/buzz/current\` 링크를 변경한다.
 
 ## 6. TLS와 NIP-42 테스트
 
-\`\`\`bash
+```bash
 # 1) 인증서/Ingress 체인 자체가 유효한지 먼저 (호스트에서)
 openssl s_client -connect buzz.internal.com:443 \
   -servername buzz.internal.com \
@@ -137,7 +137,7 @@ apptainer exec --cleanenv Buzz-with-internal-ca.sif \
 # 3) 새 SIF 실행 후 Desktop 'native_relay_client: UnknownIssuer' 재발 여부
 source /nfs/apps/buzz/env.sh
 BUZZ_LOG_FOREGROUND=1 buzz
-\`\`\`
+```
 
 **주의:** \`curl\`로 HTTPS 인증서를 통과한 사실이 수정된 Rust WSS의 성공을 증명하지는 않는다. GUI의 WSS 연결 로그가 성공하고 NIP-42 인증/메시지 수신까지 검증해야 한다. TLS가 성공한 다음 \`restricted\`, \`auth-required\` 등은 Relay membership 문제로 별도 분리한다.
 
