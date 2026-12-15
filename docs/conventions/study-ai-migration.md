@@ -159,3 +159,9 @@
 | `study/speculative-decoding/01-vllm-method-taxonomy-and-selection.md` | [inference/speculative-decoding/01-vllm-method-taxonomy-and-selection.md](https://github.com/Soomin-Jung/study-ai/blob/main/inference/speculative-decoding/01-vllm-method-taxonomy-and-selection.md) |
 | `study/speculative-decoding/02-vllm-token-budget-and-slot-topology.md` | [inference/speculative-decoding/02-vllm-token-budget-and-slot-topology.md](https://github.com/Soomin-Jung/study-ai/blob/main/inference/speculative-decoding/02-vllm-token-budget-and-slot-topology.md) |
 | `study/speculative-decoding/README.md` | [inference/speculative-decoding/README.md](https://github.com/Soomin-Jung/study-ai/blob/main/inference/speculative-decoding/README.md) |
+
+<br>
+
+## 후속 정리
+
+기존 루트의 Qwen4 초판 2개 문서도 후속 교재의 정본으로 연결했다. 원문은 [정리 전 commit](https://github.com/Soomin-Jung/temp/tree/912c04af064676eef5e58a22a238e2956c564dce/qwen4-35b-a3b-study)에 유지한다. 초기 이관 151개와 별도의 중복 안내 변경이다.
