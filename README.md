@@ -112,6 +112,12 @@ configs:
 
 ## 주요 문서
 
+### LLM — From Probability to Intelligence
+
+- [LLM 학습서: 확률에서 현대 모델과 서빙까지](study/llm/README.md)
+- [LLM 발전 계보와 원전](study/llm/00-lineage.md)
+- [2026-12-16 최신 공개 기술 스냅샷](study/llm/notes/2026-12-16-frontier.md)
+
 ### AI Mathematics / Vision-Language Models
 
 - [Core Forge — Root-to-System Learning Roadmap](study/core-forge/README.md)
