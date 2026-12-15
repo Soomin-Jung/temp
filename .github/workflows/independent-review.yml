@@ -1,0 +1,40 @@
+name: standalone-cleanup-review
+on:
+  push:
+    branches: ["audit/standalone-cleanup-20261216"]
+permissions:
+  contents: write
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: Soomin-Jung/temp
+          ref: 539e77e8e39fc3c3ce90bcb08803976eaa75efa9
+          path: target
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Soomin-Jung/study-ai
+          ref: 468dd09437d6a22c4bb78d252e70c747cbc8afb4
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 .github/independent-review.py temp
+      - run: node target/tools/validate_markdown.mjs target
+      - name: Publish candidate
+        run: |
+          git -C target add -A
+          TREE=$(git -C target write-tree)
+          git -C target config user.name "documentation-review[bot]"
+          git -C target config user.email "documentation-review[bot]@users.noreply.github.com"
+          COMMIT=$(git -C target commit-tree "$TREE" -p "539e77e8e39fc3c3ce90bcb08803976eaa75efa9" -m "docs: remove duplicate attention material and establish standalone repository")
+          git fetch ./target "$COMMIT"
+          git update-ref refs/heads/review-result "$COMMIT"
+          git push origin refs/heads/review-result:refs/heads/audit/standalone-cleanup-result-20261216
+          echo "RESULT=$COMMIT"
