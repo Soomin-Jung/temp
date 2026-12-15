@@ -165,3 +165,7 @@
 ## 후속 정리
 
 기존 루트의 Qwen4 초판 2개 문서도 후속 교재의 정본으로 연결했다. 원문은 [정리 전 commit](https://github.com/Soomin-Jung/temp/tree/912c04af064676eef5e58a22a238e2956c564dce/qwen4-35b-a3b-study)에 유지한다. 초기 이관 151개와 별도의 중복 안내 변경이다.
+
+## 2026-12-16 중복 파일 삭제 감사
+
+원본과 이관 시점 및 최신 study-ai 본문을 비교하여 검증된 파일 150개만 삭제했다. 차이가 확인되거나 비교가 충분하지 않은 파일은 보존했다. 삭제 및 유지의 파일별 근거: [감사 결과](study-ai-cleanup-audit.json). 이전 본문은 Git history에서 복구할 수 있다.

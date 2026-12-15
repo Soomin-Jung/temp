@@ -329,7 +329,7 @@ Core v0.1은 아직 실제 vLLM workload 생성, route traffic, GPU placement/au
 
 Canonical:
 
-- [Kimi-K3 Study / Architecture](../../models/kimi-k3/README.md)
+- [Kimi-K3 Study / Architecture](https://github.com/Soomin-Jung/study-ai/blob/main/models/kimi-k3/README.md)
 - [B300 8-GPU Single-Node Feasibility](../../models/kimi-k3/notes/2026-08-24-b300-single-node-feasibility.md)
 
 현재 production-validation 방향:
@@ -349,7 +349,7 @@ B300 단일노드:
 
 ## DeepSeek V4
 
-- [DeepSeek-V4 Deep Dive](../../models/deepseek-v4/README.md)
+- [DeepSeek-V4 Deep Dive](https://github.com/Soomin-Jung/study-ai/blob/main/models/deepseek-v4/README.md)
 - Flash / Pro 계열 deployment + DSpark 검증
 - 0.26.0에서 성공하던 구성과 0.27.x DeepGEMM/CUDA regression 분리 추적
 - 0.28.0 sparse MLA plain/MTP/DSpark E2E와 CUDA Graph 변화는 새 validation axis로 추가
@@ -357,7 +357,7 @@ B300 단일노드:
 
 ## GLM-5.2
 
-- [GLM-5.2 Architecture / Systems Deep Dive](../../models/glm-5.2/README.md)
+- [GLM-5.2 Architecture / Systems Deep Dive](https://github.com/Soomin-Jung/study-ai/blob/main/models/glm-5.2/README.md)
 - MLA + DSA + IndexShare + MTP + long-horizon agentic RL을 architecture/runtime 관점에서 추적
 - multi-node TP/PP/MTP 조합은 기능 지원과 실제 KV/state capacity, collective cost를 분리해 검증
 
@@ -408,14 +408,14 @@ Durable Conversation Store
 Root:
 
 - [Study README](../../study/README.md)
-- [Attention](../../study/attention/README.md)
-- [GPU Architecture](../../study/gpu-architecture/README.md)
+- [Attention](https://github.com/Soomin-Jung/study-ai/blob/main/llm/attention/README.md)
+- [GPU Architecture](https://github.com/Soomin-Jung/study-ai/blob/main/hardware/gpu/README.md)
 - [Git & GitHub](../../study/git-github/README.md)
-- [HTTP Streaming / Kubernetes Routing](../../study/networking/README.md)
-- [Speculative Decoding](../../study/speculative-decoding/00-foundations-and-method-lineage.md)
-- [LLM Serving Optimization](../../study/llm-serving-optimization/README.md)
-- [Scheduler / Token Budget](../../study/llm-serving-optimization/01-scheduler-token-budget.md)
-- [CUDA Graph / Compilation](../../study/llm-serving-optimization/03-cuda-graphs-and-compilation.md)
+- [HTTP Streaming / Kubernetes Routing](https://github.com/Soomin-Jung/study-ai/blob/main/architecture/networking/README.md)
+- [Speculative Decoding](https://github.com/Soomin-Jung/study-ai/blob/main/inference/speculative-decoding/00-foundations-and-method-lineage.md)
+- [LLM Serving Optimization](https://github.com/Soomin-Jung/study-ai/blob/main/deployment/optimization/README.md)
+- [Scheduler / Token Budget](https://github.com/Soomin-Jung/study-ai/blob/main/deployment/optimization/01-scheduler-token-budget.md)
+- [CUDA Graph / Compilation](https://github.com/Soomin-Jung/study-ai/blob/main/deployment/optimization/03-cuda-graphs-and-compilation.md)
 
 Backlog:
 

@@ -264,7 +264,7 @@ model A/B 선택은 여전히 유효하다. 그러나 L7 router가 Pod A의 KV h
 - queue/KV/health telemetry
 - Pod churn과 retry contract
 
-상세 동작은 [Kubernetes Service와 EndpointSlice](../../study/networking/10-kubernetes-service-endpoints.md), [L4/L7과 LLM serving routing](../../study/networking/11-l4-l7-llm-serving-routing.md)을 참고한다.
+상세 동작은 [Kubernetes Service와 EndpointSlice](https://github.com/Soomin-Jung/study-ai/blob/main/architecture/networking/10-kubernetes-service-endpoints.md), [L4/L7과 LLM serving routing](https://github.com/Soomin-Jung/study-ai/blob/main/architecture/networking/11-l4-l7-llm-serving-routing.md)을 참고한다.
 
 ## 10. vLLM Proxy에 필요한 path/transport 개발
 
