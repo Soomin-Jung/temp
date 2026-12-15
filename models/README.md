@@ -1,15 +1,9 @@
-# Models — 운영 및 사례 기록
+# 모델 운영 및 사례 기록
 
-범용 모델 아키텍처 교재의 정본은 [study-ai/models](https://github.com/Soomin-Jung/study-ai/tree/main/models)로 이관했다.
-
-| 모델 | 학술 정본 | 보존 자료 |
-|---|---|---|
-| DeepSeek V4 | [교재](https://github.com/Soomin-Jung/study-ai/tree/main/models/deepseek-v4) | [notes](deepseek-v4/notes/2026-08-18-dspark-checkpoint-and-vllm-implementation.md) |
-| GLM 5.2 | [교재](https://github.com/Soomin-Jung/study-ai/tree/main/models/glm-5.2) | [notes](glm-5.2/notes/historical-deployment-context.md) |
-| Kimi K3 | [교재](https://github.com/Soomin-Jung/study-ai/tree/main/models/kimi-k3) | [notes](kimi-k3/notes/2026-08-24-b300-single-node-feasibility.md) |
-| Kimi K3.1 / Blackwell | [교재](https://github.com/Soomin-Jung/study-ai/tree/main/models/kimi-k3.1-blackwell) | 정본에 통합 |
-| Qwen4 35B A3B | [교재](https://github.com/Soomin-Jung/study-ai/tree/main/models/qwen4-35b-a3b) | 정본에 통합 |
-| Qwen3 Reranker | [Pooling 학술 교재](https://github.com/Soomin-Jung/study-ai/tree/main/pooling) | [모델 및 장애 기록](qwen3-reranker/README.md) |
-| VLM | [VLM](https://github.com/Soomin-Jung/study-ai/tree/main/vlm) | 정본에 통합 |
-
-이관이 확인된 중복 파일은 삭제했으며 운영 기록은 유지한다. [이관 목록](../docs/conventions/study-ai-migration.md).
+| 모델 | 기록 |
+|---|---|
+| DeepSeek V4 | [DSpark](deepseek-v4/notes/2026-08-18-dspark-checkpoint-and-vllm-implementation.md), [DeepGEMM](deepseek-v4/notes/2026-08-18-vllm-0.27-deepgemm-sm90-cuda-ima.md) |
+| GLM 5.2 | [배포 맥락](glm-5.2/notes/historical-deployment-context.md) |
+| Kimi K3 | [B300 단일 노드 검토](kimi-k3/notes/2026-08-24-b300-single-node-feasibility.md) |
+| Qwen3 Reranker | [모델 및 장애 기록](qwen3-reranker/README.md) |
+| Qwen4 초판 | [기초](../qwen4-35b-a3b-study/01-foundations.md), [token mixing](../qwen4-35b-a3b-study/02-token-mixing.md) |

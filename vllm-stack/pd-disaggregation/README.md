@@ -41,9 +41,9 @@ Prefill과 Decode를 서로 다른 실행 자원으로 분리하되, 사용자�
 6. [Mooncake Transfer Engine Deep Dive](kv-transfer-backends/mooncake-transfer-engine/README.md)
 7. [NIXL Deep Dive](kv-transfer-backends/nixl/README.md)
 8. [vLLM 0.28.0 Migration & KV Connector Compatibility](../migrations/vllm-0.28.md)
-9. [LLM Serving Optimization](https://github.com/Soomin-Jung/study-ai/blob/main/deployment/optimization/README.md)
-10. [Scheduler, Token Budget, MBT와 max-num-seqs](https://github.com/Soomin-Jung/study-ai/blob/main/deployment/optimization/01-scheduler-token-budget.md)
-11. [CUDA Graph, Compilation, Capture Size](https://github.com/Soomin-Jung/study-ai/blob/main/deployment/optimization/03-cuda-graphs-and-compilation.md)
+9. LLM Serving Optimization
+10. Scheduler, Token Budget, MBT와 max-num-seqs
+11. CUDA Graph, Compilation, Capture Size
 
 ### Historical records
 
