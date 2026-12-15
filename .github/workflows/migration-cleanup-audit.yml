@@ -1,0 +1,40 @@
+name: migration-cleanup-audit
+on:
+  push:
+    branches: ["audit/migration-cleanup-20261216"]
+permissions:
+  contents: write
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: Soomin-Jung/temp
+          ref: 3464d478ba395a559e3652588f7f10eb1d6e93b3
+          path: temp-src
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Soomin-Jung/study-ai
+          ref: deed75938916ba7ff2fcc938c9c9c2845db99660
+          path: study-src
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 .github/migration-audit.py
+      - run: node temp-src/tools/validate_markdown.mjs temp-src
+      - name: Save audited cleanup tree on review branch
+        run: |
+          git -C temp-src add -A
+          TREE=$(git -C temp-src write-tree)
+          git -C temp-src config user.name "migration-audit[bot]"
+          git -C temp-src config user.email "migration-audit[bot]@users.noreply.github.com"
+          COMMIT=$(git -C temp-src commit-tree "$TREE" -p "3464d478ba395a559e3652588f7f10eb1d6e93b3" -m "docs: remove verified duplicate academic material")
+          git fetch ./temp-src "$COMMIT"
+          git update-ref refs/heads/migration-audit-result "$COMMIT"
+          git push origin refs/heads/migration-audit-result:refs/heads/audit/migration-cleanup-result-20261216
+          echo "AUDIT_RESULT_COMMIT=$COMMIT"
