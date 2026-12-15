@@ -10,6 +10,12 @@
   - 기초 수학에서 미적분·선형대수·확률·딥러닝·Transformer·Serving·CUDA/GPU·분산추론까지의 장기 길잡이 지도
   - 상위 개념에서 막혔을 때 어떤 근원 개념으로 내려가야 하는지와, 각 기초 개념이 실제 LLM 시스템 어디로 연결되는지를 함께 정리
 
+### AI Mathematics / Vision-Language Models
+
+- [AI Mathematics — 그래프와 수식으로 배우는 기초](core-forge/math/README.md)
+- [VLM 원리 학습서](../models/vlm/README.md)
+- [VLM 논문 및 아키텍처 발전 계보](../models/vlm/00-lineage.md)
+
 ### Technical Platform Leadership
 
 - [기술의 깊이에서 플랫폼의 책임으로](platform-leadership/README.md)
