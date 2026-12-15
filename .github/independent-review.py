@@ -61,6 +61,10 @@ else:
     # The two older Qwen documents were only redirect pages; restore unique historical text.
     for rel in ["qwen4-35b-a3b-study/01-foundations.md","qwen4-35b-a3b-study/02-token-mixing.md"]:
         s=git(root,"show","912c04af064676eef5e58a22a238e2956c564dce:"+rel).decode()
+        s=re.sub(r"\$\$(.*?)\$\$",lambda m:"\n\n"+chr(96)*3+"math\n"+m[1].strip()+"\n"+chr(96)*3+"\n\n",s,flags=re.S)
+        s=s.replace(r"\operatorname",r"\mathrm")
+        s=re.sub(r"^다음: \[3부.*$", "",s,flags=re.M)
+        s=re.sub(r"^## 7\. 확인 문제[^\n]*\n[\s\S]*?(?=^## 원전)","",s,flags=re.M)
         write(root/rel,s)
     write(root/"README.md", """# AI Platform Engineering
 
