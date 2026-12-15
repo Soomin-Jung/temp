@@ -22,6 +22,11 @@
 - [VLM 원리 학습서](../models/vlm/README.md)
 - [VLM 논문 및 아키텍처 발전 계보](../models/vlm/00-lineage.md)
 
+### Decision Models / Statistical Decision Theory
+
+- [Decision Models — 판단의 근원에서 AI Serving까지](decision-models/README.md)
+  - Bayes risk, neural classification, typed decision architecture, calibration, 2026 ecosystem, serving, labs, frontier
+
 ### Technical Platform Leadership
 
 - [기술의 깊이에서 플랫폼의 책임으로](platform-leadership/README.md)
