@@ -15,6 +15,8 @@
 - [수학 교재 인덱스](math/README.md) — 함수·미분, 활성화 함수와 도함수, 벡터·선형대수, 확률·정규화. SVG 그래프와 재현 코드 포함.
 - [VLM 원리와 기술 계보](../../models/vlm/00-lineage.md) — 수학에서 시각 encoder와 멀티모달 LLM까지 연결하는 사례.
 
+- [LLM 기술 계보 및 원리 교재](../llm/README.md) — 확률적 언어 모델부터 Transformer, 학습, hybrid architecture 및 serving까지.
+
 ## 0. 지도를 읽는 방법
 
 모든 개념은 가능하면 아래 여섯 층에서 다시 본다.
