@@ -112,6 +112,13 @@ configs:
 
 ## 주요 문서
 
+### AI Mathematics / Vision-Language Models
+
+- [Core Forge — Root-to-System Learning Roadmap](study/core-forge/README.md)
+- [AI Mathematics — 수식, 그래프, 구현](study/core-forge/math/README.md)
+- [VLM — From Pixels to Intelligence](models/vlm/README.md)
+- [VLM 기술 발전 계보와 논문의 조합](models/vlm/00-lineage.md)
+
 ### Technical Platform Leadership
 
 - [기술의 깊이에서 플랫폼의 책임으로](study/platform-leadership/README.md)
