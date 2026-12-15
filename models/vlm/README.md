@@ -7,6 +7,8 @@
 
 ## 선수 학습과 기술 계보
 
+- [LLM 원리 및 발전 계보](../../study/llm/README.md): 언어 backbone의 공통 수학과 기술 역사.
+
 - [00 — VLM 기술 발전 계보: 원 논문과 아키텍처 조합](00-lineage.md)
 - [AI Mathematics: 함수·미분·활성화·선형대수·확률](../../study/core-forge/math/README.md)
 
