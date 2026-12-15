@@ -1,6 +1,6 @@
 # Study — 학술 정본 분리
 
-범용 AI 교재는 [study-ai](https://github.com/Soomin-Jung/study-ai)로 이관했다. 새 지식은 주제별 정본에 추가한다.
+범용 AI 교재는 [study-ai](https://github.com/Soomin-Jung/study-ai)로 이관했다. 새 지식은 주제별 정본에 추가한다. 이관이 확인된 중복 파일은 현재 브랜치에서 삭제했다.
 
 | 분야 | 학술 정본 |
 |---|---|

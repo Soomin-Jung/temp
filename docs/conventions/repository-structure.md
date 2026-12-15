@@ -9,8 +9,8 @@
 | 경로 | 책임 |
 |---|---|
 | [study-ai](https://github.com/Soomin-Jung/study-ai) | 범용 수학, AI, 모델 구조, 추론, 하드웨어, 플랫폼 원리, 학술 논문 리뷰 |
-| study/ | 기존 이관 안내, 실무 발표와 학습 기록, Git/GitHub, 리더십 |
-| models/ | 실제 모델 적용 사례, 장애 기록, 시점별 분석과 이관 안내 |
+| study/ | 실무 발표와 학습 기록, Git/GitHub, 리더십 및 미확인 이관 자료 |
+| models/ | 실제 모델 적용 사례, 장애 기록, 시점별 분석 |
 | vllm/ | 버전/tag/PR별 upstream source audit 및 migration |
 | vllm-stack/ | 실제 플랫폼 구현 계약, PDD, KV connector, runtime integration |
 | moc/ | control-plane 설계와 capability |
@@ -40,7 +40,7 @@
 
 ## 기존 이관 경로
 
-[이관 목록](study-ai-migration.md)의 Markdown은 해당 경로를 유지하면서 study-ai의 정본을 안내한다. 과거 commit의 원문 링크를 보존한다. 그림과 실행 코드는 기존 참조 및 실습의 호환성을 위해 남길 수 있다. 이미 이관된 본문을 다시 temp에 작성하지 않는다.
+[이관 목록](study-ai-migration.md)과 [파일별 비교 감사](study-ai-cleanup-audit.json)를 기준으로 이관이 검증된 중복 Markdown·그림·실행 코드는 temp의 현재 브랜치에서 삭제한다. 원본은 Git history에 보존하며, 남은 문서의 링크는 study-ai 정본을 가리킨다. 이관 동일성이 입증되지 않은 기록과 실무 의존 파일은 보존한다.
 
 공개 저장소에 내부 주소, 실제 자격증명, 고객 식별 정보, 내부 로그나 비공개 정책을 새로 게시하지 않는다. 공개된 Git history 자체를 삭제하는 작업은 별도 검토 없이는 하지 않는다.
 

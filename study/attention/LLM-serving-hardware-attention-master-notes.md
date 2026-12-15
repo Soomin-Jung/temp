@@ -5,9 +5,9 @@ date: "자료 확인 기준 2026년 11월 2일"
 lang: ko-KR
 ---
 
-> **2026-11-03 발표 1회차 범위 개편:** 기존의 종합 마스터 노트는 심화 참고서로 보존하고, 1회차는 **GEMM/FMA/FLOPs → Tensor Core → Attention 및 64층 Dense FFN → KV Cache → Prefill/Decode → TP=1↔TP=N의 FFN/Attention/KV 분할과 All-Reduce → H200 연산·HBM·통신 한계**를 중심으로 진행한다. **GDN의 Recurrent State 수식·분산 실행은 후속 심화 회차**로 분리한다. 시작은 [행렬곱 완전 기초(00a)](00a-matrix-gemm-to-qkv-from-zero.md), [TP·물리비용 초심자 심화(00b)](00b-tp-and-llm-inference-cost-from-first-principles.md), [발표 슬라이드 설계(1회차)](presentation-session-01-hardware-attention-kv-cache.md) 순서를 권장한다.
+> **2026-11-03 발표 1회차 범위 개편:** 기존의 종합 마스터 노트는 심화 참고서로 보존하고, 1회차는 **GEMM/FMA/FLOPs → Tensor Core → Attention 및 64층 Dense FFN → KV Cache → Prefill/Decode → TP=1↔TP=N의 FFN/Attention/KV 분할과 All-Reduce → H200 연산·HBM·통신 한계**를 중심으로 진행한다. **GDN의 Recurrent State 수식·분산 실행은 후속 심화 회차**로 분리한다. 시작은 [행렬곱 완전 기초(00a)](https://github.com/Soomin-Jung/study-ai/blob/main/llm/attention/00a-matrix-gemm-to-qkv-from-zero.md), [TP·물리비용 초심자 심화(00b)](https://github.com/Soomin-Jung/study-ai/blob/main/llm/attention/00b-tp-and-llm-inference-cost-from-first-principles.md), [발표 슬라이드 설계(1회차)](presentation-session-01-hardware-attention-kv-cache.md) 순서를 권장한다.
 
-> **추가: GPU 내부 메모리·Weight/KV Tiling의 실물 크기:** [00c 입문 교재](00c-gpu-memory-weight-kv-tiling-from-zero.md)는 HBM–L2–L1/Shared/Register 구조, BF16 FFN Weight 170 MiB, 32 KiB Weight Tile, KV Cache 10.498 GiB와 64 KiB KV Tile의 관계를 수치로 설명한다. **Weight Tile과 TP Weight Shard는 별개**이고, Tile을 사용해도 Full Decode의 전체 과거 조회 요구는 남는다.
+> **추가: GPU 내부 메모리·Weight/KV Tiling의 실물 크기:** [00c 입문 교재](https://github.com/Soomin-Jung/study-ai/blob/main/llm/attention/00c-gpu-memory-weight-kv-tiling-from-zero.md)는 HBM–L2–L1/Shared/Register 구조, BF16 FFN Weight 170 MiB, 32 KiB Weight Tile, KV Cache 10.498 GiB와 64 KiB KV Tile의 관계를 수치로 설명한다. **Weight Tile과 TP Weight Shard는 별개**이고, Tile을 사용해도 Full Decode의 전체 과거 조회 요구는 남는다.
 
 이 교재의 목적은 고객이 “Qwen3.8-27B를 배포해 주세요”라고 요청했을 때, 모델 이름과 GPU 개수 이상의 근거로 답할 수 있게 하는 것이다. 입력 길이와 동시성에 따라 필요한 메모리와 데이터 이동량이 어떻게 달라지는지 계산하고, Attention 설계가 그 비용을 어느 축에서 줄이는지 이해한다.
 
@@ -212,7 +212,7 @@ C_{ij}=\sum_{r=1}^{k}A_{ir}B_{rj},\qquad C\in\mathbb{R}^{m\times n}.
 각 $C_{ij}$를 만들려면 대략 $k$번의 곱과 덧셈이 필요하다. Multiply-add를 2 FLOP으로 세는 관례에서 큰 행렬 곱의 연산량은 약 $2mkn$ FLOP이다. 경계의 덧셈 하나 차이는 큰 행렬의 근사에서 생략한다.
 
 
-> **초심자용 연결:** 기존 GEMM/Projection 설명의 α, β, C, FMA의 Fused와 GPU CUDA Core/SFU/ Tensor Core 구분은 [행렬곱 입문 4.1.1–4.1.2절, 6.7절](00a-matrix-gemm-to-qkv-from-zero.md)에서 숫자 예제와 함께 설명한다.
+> **초심자용 연결:** 기존 GEMM/Projection 설명의 α, β, C, FMA의 Fused와 GPU CUDA Core/SFU/ Tensor Core 구분은 [행렬곱 입문 4.1.1–4.1.2절, 6.7절](https://github.com/Soomin-Jung/study-ai/blob/main/llm/attention/00a-matrix-gemm-to-qkv-from-zero.md)에서 숫자 예제와 함께 설명한다.
 
 ## 2.2 GEMM과 GPU가 잘하는 일
 
@@ -236,7 +236,7 @@ Q=XW_Q,\qquad K=XW_K,\qquad V=XW_V.
 
 $W_Q$는 무엇을 찾을지, $W_K$는 어떤 기준으로 매칭할지, $W_V$는 매칭된 위치에서 어떤 정보를 전달할지를 학습한다. 구현에서는 세 선형변환을 한 큰 projection으로 묶어 계산한 뒤 view/split할 수 있다. 이 fusion은 수학적 역할을 합친다는 뜻이 아니라 실행과 메모리 접근을 효율화하는 방법이다.
 
-**중요한 구분:** Q와 K를 곱해 V를 만드는 것이 아니다. **Q/K/V는 X에서 각각 생성**되며, `QKᵀ`는 토큰 간 Score, 그 Score를 정규화한 P는 가중치, `PV`는 **이미 생성된 V의 가중합**이다. 같은 숫자 예제를 처음부터 끝까지 따라가려면 [행렬곱 입문 6.1~7장](00a-matrix-gemm-to-qkv-from-zero.md)을 먼저 참고한다.
+**중요한 구분:** Q와 K를 곱해 V를 만드는 것이 아니다. **Q/K/V는 X에서 각각 생성**되며, `QKᵀ`는 토큰 간 Score, 그 Score를 정규화한 P는 가중치, `PV`는 **이미 생성된 V의 가중합**이다. 같은 숫자 예제를 처음부터 끝까지 따라가려면 [행렬곱 입문 6.1~7장](https://github.com/Soomin-Jung/study-ai/blob/main/llm/attention/00a-matrix-gemm-to-qkv-from-zero.md)을 먼저 참고한다.
 
 Output projection은 head별 결과를 이어 붙여 residual stream으로 돌려보낸다.
 
@@ -394,7 +394,7 @@ Decode step에서 입력한 새 token은 각 full-attention 층에서 새 Q/K/V�
 Continuous batching은 끝난 sequence 자리를 새 요청으로 채워 빈 slot을 줄인다. Chunked prefill은 긴 prompt 작업을 나눠 다른 decode와 공존시키고 한 번에 처리하는 token과 activation peak를 제어한다. Batch를 키우면 weight reuse가 좋아질 수 있지만 요청별 cache 총량과 latency도 증가한다. [27,28]
 
 
-> **선행 개념:** Projection이 반드시 차원 축소가 아닌 이유(5.4절), **가중합·sqrt(d_k)·exp/Softmax**의 정의(6.4–6.6절), **Decode의 Weight/Cache 읽기와 Arithmetic Intensity**(8.3–8.4절), **FFN 이후 LM Head에서 Logits 생성**(8.5절)을 [기초 교재](00a-matrix-gemm-to-qkv-from-zero.md)에 별도로 확장했다. 이 장의 Q/K/V는 해당 개념 위에서 읽는다.
+> **선행 개념:** Projection이 반드시 차원 축소가 아닌 이유(5.4절), **가중합·sqrt(d_k)·exp/Softmax**의 정의(6.4–6.6절), **Decode의 Weight/Cache 읽기와 Arithmetic Intensity**(8.3–8.4절), **FFN 이후 LM Head에서 Logits 생성**(8.5절)을 [기초 교재](https://github.com/Soomin-Jung/study-ai/blob/main/llm/attention/00a-matrix-gemm-to-qkv-from-zero.md)에 별도로 확장했다. 이 장의 Q/K/V는 해당 개념 위에서 읽는다.
 
 # 5 Softmax Attention을 계산으로 이해하기
 
