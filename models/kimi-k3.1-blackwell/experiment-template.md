@@ -1,44 +1,9 @@
-# Experiment record
+# 문서 이관 안내
 
-> [!NOTE]
-> 모든 실측은 이 양식을 복제한다. 공개 저장소에 내부 주소, 고객사 자료, prompt 원문, credential, 구매 원가 또는 비공개 서비스 수치를 기록하지 않는다.
+이 문서의 학술 본문은 **[study-ai/models/kimi-k3.1-blackwell/experiment-template.md](https://github.com/Soomin-Jung/study-ai/blob/main/models/kimi-k3.1-blackwell/experiment-template.md)** 로 이관되었다. 새 저장소가 정본이며 이 파일에는 본문을 다시 작성하지 않는다.
 
-## Identification
-- Run ID / timestamp / duration:
-- Hypothesis and falsification criterion:
-- Hardware SKU / node count / topology:
-- Driver / CUDA / NCCL / PyTorch / FlashInfer:
-- Image digest / vLLM commit:
-- Model revision / tokenizer / draft:
-- Exact launch command (redacted):
-- TP / EP / DP / PP / DCP:
-- PDD connector / cache format / graph mode:
-- Workload distribution / arrival mode / seed:
-- Quality dataset / sampling / prefix cache definition:
-- Warmup / repeat count:
+- [이관 시점의 원본](https://github.com/Soomin-Jung/temp/blob/a700045beb4162728e56a5bf89cfdbcf4eb4cf35/models/kimi-k3.1-blackwell/experiment-template.md)
+- [이관 시점의 대상](https://github.com/Soomin-Jung/study-ai/blob/31e1690be3f8527338fb799e7bda3408ba2ff90f/models/kimi-k3.1-blackwell/experiment-template.md)
+- [AI Engineering Encyclopedia](https://github.com/Soomin-Jung/study-ai)
 
-## Results
-
-| metric | baseline | candidate | delta / CI |
-|---|---:|---:|---:|
-| uncached input tok/s/GPU | | | |
-| output tok/s/GPU | | | |
-| SLO goodput/GPU | | | |
-| TTFT p50/p95/p99 | | | |
-| ITL p50/p95/p99 | | | |
-| queue time | | | |
-| cache resident tokens | | | |
-| GPU memory peak (max rank) | | | |
-| preemption / errors | | | |
-| real acceptance length | | | |
-| GPU joules/token | | | |
-| quality regression | | | |
-
-## Evidence
-- Kernel timeline / top kernels:
-- HBM / SM / NCCL / host evidence:
-- Reproduction steps:
-- Confounders:
-- Falsification result:
-- Decision: adopt / reject / inconclusive
-- Rollback plan:
+기존 경로를 참조하는 문서와 링크를 위해 이 안내 페이지를 남긴다.

@@ -1,23 +1,15 @@
-# Models
+# Models — 운영 및 사례 기록
 
-모델별 architecture, checkpoint, framework/runtime compatibility, 배포 topology, 장애 분석을 모은다. 공통 이론은 `study/`에 두고, 여기서는 특정 모델의 실제 config와 serving contract로 다시 연결한다.
+범용 모델 아키텍처 교재의 정본은 [study-ai/models](https://github.com/Soomin-Jung/study-ai/tree/main/models)로 이관했다.
 
-## 인덱스
+| 모델 | 학술 정본 | 보존 자료 |
+|---|---|---|
+| DeepSeek V4 | [교재](https://github.com/Soomin-Jung/study-ai/tree/main/models/deepseek-v4) | [notes](deepseek-v4/notes) |
+| GLM 5.2 | [교재](https://github.com/Soomin-Jung/study-ai/tree/main/models/glm-5.2) | [notes](glm-5.2/notes) |
+| Kimi K3 | [교재](https://github.com/Soomin-Jung/study-ai/tree/main/models/kimi-k3) | [notes](kimi-k3/notes) |
+| Kimi K3.1 / Blackwell | [교재](https://github.com/Soomin-Jung/study-ai/tree/main/models/kimi-k3.1-blackwell) | 기존 실습 코드 |
+| Qwen4 35B A3B | [교재](https://github.com/Soomin-Jung/study-ai/tree/main/models/qwen4-35b-a3b) | 기존 실습 코드 |
+| Qwen3 Reranker | [Pooling 학술 교재](https://github.com/Soomin-Jung/study-ai/tree/main/pooling) | [모델 및 장애 기록](qwen3-reranker/README.md) |
+| VLM | [VLM](https://github.com/Soomin-Jung/study-ai/tree/main/vlm) | 기존 실습 코드 |
 
-- [Kimi K3.1 Pro × Blackwell Ultra](kimi-k3.1-blackwell/README.md) — inference engineering / FP4 / KDA + DSA / analytical cost / 48-GPU lab
-
-- [DeepSeek-V4](deepseek-v4/README.md) — SWA + CSA + HCA / mHC / DeepSeekMoE / Muon / FP4 / MTP + DSpark / latest Flash-0731 & Pro-0813 deep dive
-- [Kimi-K3](kimi-k3/README.md) — architecture lineage / systems deep dive
-- [GLM-5.2](glm-5.2/README.md) — MLA + DSA + IndexShare + MoE + MTP + agentic RL / EDA-agent deep dive
-- [Qwen3-Reranker-4B](qwen3-reranker/README.md) — vLLM pooling score fidelity, trailing token 271 regression 및 2026-10-30 incident
-
-## 기록 형식
-
-1. Model Profile — architecture, config, dtype, context, parser/capability
-2. Architecture Reconstruction — attention/MoE/residual/speculative path를 config와 source code로 복원
-3. Training & Agentic Capability — pretraining, post-training, RL, tool/agent infrastructure
-4. Runtime Profile — vLLM/image/kernel, topology, flags
-5. Validation Result — API, accuracy sanity, performance, failure/recovery
-6. Known Issues — model/framework/kernel/topology 중 어느 층의 문제인지 분리
-
-공통 attention/MoE/GPU 이론은 `study/`에 두고, 특정 모델 문서에서는 해당 이론이 실제 config/kernel/serving topology에 어떻게 나타나는지 연결한다.
+이전 경로의 안내 페이지와 운영 기록을 유지한다. [이관 목록](../docs/conventions/study-ai-migration.md).

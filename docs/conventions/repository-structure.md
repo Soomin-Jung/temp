@@ -1,5 +1,8 @@
 # Repository Structure and Document Lifecycle
 
+> 2026-12-16 개정: 범용 AI 학술 지식의 정본은 [study-ai](https://github.com/Soomin-Jung/study-ai)다. 아래 기존 규칙은 temp에 남은 운영·기록·도구에 적용한다. 기존 study/models 본문 중 이관된 경로에는 정본 링크만 남기며 새 학술 문서를 중복 작성하지 않는다. [이관 목록](study-ai-migration.md).
+
+
 업데이트: 2026-09-10 KST
 
 이 문서는 `temp` 저장소의 정보 구조와 문서 수명주기를 정의한다. 이 저장소는 더 이상 단순 작업 메모가 아니라 LLM serving engineering 지식을 축적하는 knowledge base로 취급한다.

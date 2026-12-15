@@ -1,78 +1,9 @@
-# 01 — 확률적 추정과 최적 행동
+# 문서 이관 안내
 
-[목차](README.md) · [다음](02-neural-classification.md)
+이 문서의 학술 본문은 **[study-ai/decision/01-decision-theory.md](https://github.com/Soomin-Jung/study-ai/blob/main/decision/01-decision-theory.md)** 로 이관되었다. 새 저장소가 정본이며 이 파일에는 본문을 다시 작성하지 않는다.
 
-## 1. 무엇을 판단하는가?
+- [이관 시점의 원본](https://github.com/Soomin-Jung/temp/blob/a700045beb4162728e56a5bf89cfdbcf4eb4cf35/study/decision-models/01-decision-theory.md)
+- [이관 시점의 대상](https://github.com/Soomin-Jung/study-ai/blob/31e1690be3f8527338fb799e7bda3408ba2ff90f/decision/01-decision-theory.md)
+- [AI Engineering Encyclopedia](https://github.com/Soomin-Jung/study-ai)
 
-관측 x, 알 수 없는 상태 y, 선택 가능한 행동 a, 행동에 따른 손실 L(a,y)를 분리한다. 스팸 확률과 메일 삭제는 같은 객체가 아니다. 모델의 출력은 증거에 대한 추정이고 삭제는 손실과 권한의 함수다.
-
-Bayes 정리: 결합 확률을 두 방식으로 분해한다.
-
-```math
-P(x,y)=P(x|y)P(y)=P(y|x)P(x)
-```
-
-```math
-P(y|x)=\frac{P(x|y)P(y)}{\sum_{y'}P(x|y')P(y')}
-```
-
-예: 위험 요청 사전확률 1%, 위험일 때 키워드 탐지 확률 90%, 정상일 때 탐지 확률 5%라면 탐지된 요청이 위험할 확률은 0.009/(0.009+0.0495)=15.38%다. 탐지율 90%와 사후확률 90%를 혼동하면 안 된다.
-
-## 2. Bayes decision rule
-
-각 행동의 조건부 기대손실을 계산하고 최소 행동을 고른다.
-
-```math
-R(a|x)=\sum_y L(a,y)P(y|x),\qquad a^*(x)=\arg\min_a R(a|x)
-```
-
-모든 오분류 손실이 1이고 정답 손실이 0인 경우 R(a|x)=1-P(y=a|x)이므로 가장 확률이 큰 클래스를 선택하는 MAP가 유도된다. 손실이 다르면 MAP가 최적 정책은 아니다.
-
-| 행동 | 정상 | 위험 |
-|---|---:|---:|
-| allow | 0 | 100 |
-| block | 5 | 0 |
-| review (완벽한 검토 가정) | 2 | 2 |
-
-위험 확률을 p라 하면 allow의 위험은 100p, block은 5(1-p)다. review가 없다면 block 조건은 100p > 5(1-p), 즉 p > 5/105 ≈ 0.04762.
-
-일반화하면 다음과 같다.
-
-```math
-p^*=\frac{C_{FP}}{C_{FP}+C_{FN}}
-```
-
-review를 추가하면 allow는 p ≤ 0.02, block은 p ≥ 0.6, 그 사이는 review가 최소 비용이다. 동률은 사전에 정의한 정책으로 결정한다. 현실의 review는 오판과 대기 비용도 포함한다.
-
-```mermaid
-flowchart LR
-  A["위험 확률 p"] --> B{"p ≤ 0.02?"}
-  B -->|Yes| C["allow"]
-  B -->|No| D{"p ≥ 0.6?"}
-  D -->|Yes| E["block"]
-  D -->|No| F["review"]
-```
-
-비용 수치는 교육 예시이며 운영 임계값이 아니다. 확률이 실제로 calibration되어 있다는 가정도 필요하다.
-
-## 3. 정보 가치와 추가 추론
-
-추가 관측 z를 확보하는 비용 c가 있을 때 기대 위험 감소가 c보다 크면 관측할 가치가 있다.
-
-```math
-\mathrm{VOI}(x)=\min_a R(a|x)-\mathbb E_{z|x}[\min_a R(a|x,z)]
-```
-
-LLM fallback, 추가 검색, 사람 검토는 정보 획득의 수단이다. 다음 모델의 confidence가 무조건 높아진다는 가정이 아니라, 정답과 실제 비용을 사용해 이 값을 추정한다.
-
-## 4. 정적 판단과 순차 판단
-
-MDP의 상태 s, 행동 a, 보상 r, 전이 P, 할인율 gamma가 주어지면 미래 가치가 포함된다.
-
-```math
-V^*(s)=\max_a\mathbb E[r(s,a,s')+\gamma V^*(s')|s,a]
-```
-
-도구 호출을 연속 수행하는 에이전트에서는 지금의 행동이 다음 관측을 바꾼다. 단발 분류에 강한 모델이 최적 장기 정책을 자동으로 갖지는 않는다. 권한 검증, 상태 전이, 재시도 예산, 종료 조건을 별도로 설계해야 한다.
-
-연습: 위험 발생률이 0.1%로 감소하면 첫 예제의 사후확률은 약 1.77%다. base-rate shift가 정책에 어떤 영향을 주는지 설명하라.
+기존 경로를 참조하는 문서와 링크를 위해 이 안내 페이지를 남긴다.
