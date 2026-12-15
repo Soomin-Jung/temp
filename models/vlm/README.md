@@ -5,6 +5,11 @@
 
 **학습 순서:** 기초 수학 → 이미지와 특징 → ViT → 이미지-언어 정렬 → 생성형 VLM → OCR/문서 → 현대 아키텍처 → GPU 비용과 서빙. 예제의 숫자는 명시적으로 가정한 값이며 실제 체크포인트 설정이 아니다. 공개 논문에 기반한 교재이며 특정 최신 모델의 성능 순위를 주장하지 않는다.
 
+## 선수 학습과 기술 계보
+
+- [00 — VLM 기술 발전 계보: 원 논문과 아키텍처 조합](00-lineage.md)
+- [AI Mathematics: 함수·미분·활성화·선형대수·확률](../../study/core-forge/math/README.md)
+
 ## 목차
 
 | 장 | 주제 | 도달 목표 |
@@ -54,7 +59,11 @@ flowchart LR
 
 uint8을 [0,1] 범위로 바꾸고 모델 학습 시의 평균과 표준편차를 적용하는 예:
 
-$$x'_{h,w,c}=\frac{x_{h,w,c}/255-\mu_c}{\sigma_c}$$
+
+```math
+x'_{h,w,c}=\frac{x_{h,w,c}/255-\mu_c}{\sigma_c}
+```
+
 
 모델마다 mean/std, resize, interpolation, crop, 색상 변환 정책이 다르다. pretrained processor를 사용해야 학습 분포와 일치한다. 보통 모델 입력은 PyTorch NCHW([batch,channel,height,width])이지만 patchified tensor를 넘기는 구현도 있다.
 
@@ -80,7 +89,11 @@ $$x'_{h,w,c}=\frac{x_{h,w,c}/255-\mu_c}{\sigma_c}$$
 
 logit은 정규화되지 않은 점수다. softmax는 점수를 확률분포로 바꾼다.
 
-$$p_i=\frac{e^{z_i}}{\sum_j e^{z_j}},\qquad \mathcal L=-\log p_{y}$$
+
+```math
+p_i=\frac{e^{z_i}}{\sum_j e^{z_j}},\qquad \mathcal L=-\log p_{y}
+```
+
 
 정답 클래스 y의 확률이 0.9면 loss≈0.105, 0.1이면 ≈2.303. 정답의 logit에 대한 gradient는 p_y−1, 오답은 p_i. 따라서 경사하강은 정답 점수를 올리고 오답 점수를 낮추는 방향으로 작용한다(파라미터 공유 때문에 개별 샘플에서 항상 단조 변화하는 것은 아님).
 
@@ -88,7 +101,11 @@ $$p_i=\frac{e^{z_i}}{\sum_j e^{z_j}},\qquad \mathcal L=-\log p_{y}$$
 
 단일 뉴런 $z=wx$, $p=\sigma(z)=1/(1+e^{-z})$, 정답 y=1, binary CE를 사용하자. 미분의 연쇄법칙으로
 
-$$\frac{\partial \mathcal L}{\partial w}=(p-y)x$$
+
+```math
+\frac{\partial \mathcal L}{\partial w}=(p-y)x
+```
+
 
 x=2,w=0이면 p=0.5, gradient=−1. learning rate 0.1이면 w'=0−0.1(−1)=0.1, 새 p=σ(0.2)≈0.550. 학습은 사람이 '이 숫자는 고양이의 귀'라고 가중치를 지정하는 것이 아니라 데이터와 목표함수에 의해 파라미터를 바꾸는 과정이다.
 
@@ -116,11 +133,19 @@ X = 0 0 1       K = -1 0 1
 
 딥러닝 라이브러리의 Conv2d는 보통 수학적 convolution처럼 kernel을 뒤집지 않는 cross-correlation을 계산한다.
 
-$$Y_{o,i,j}=b_o+\sum_{c,u,v}K_{o,c,u,v}X_{c,is+u-p,js+v-p}$$
+
+```math
+Y_{o,i,j}=b_o+\sum_{c,u,v}K_{o,c,u,v}X_{c,is+u-p,js+v-p}
+```
+
 
 stride s, padding p, kernel size k, dilation d일 때 한 축 출력은
 
-$$O=\left\lfloor\frac{I+2p-d(k-1)-1}{s}\right\rfloor+1$$
+
+```math
+O=\left\lfloor\frac{I+2p-d(k-1)-1}{s}\right\rfloor+1
+```
+
 
 예: 32×32, kernel 3, stride 1, padding 1 → 32×32. stride 2 → 16×16. kernel 가중치를 공간 전체에서 공유하므로 임의의 위치별 가중치를 두는 것보다 파라미터가 적고 translation equivariance에 유리하다(경계, stride 등으로 완전하지 않음).
 
@@ -128,7 +153,11 @@ $$O=\left\lfloor\frac{I+2p-d(k-1)-1}{s}\right\rfloor+1$$
 
 한 출력이 입력의 어느 범위에 의존하는지 나타낸다. 초기 r=1, jump j=1. layer l에서
 
-$$r_l=r_{l-1}+(k_l-1)d_lj_{l-1},\quad j_l=j_{l-1}s_l$$
+
+```math
+r_l=r_{l-1}+(k_l-1)d_lj_{l-1},\quad j_l=j_{l-1}s_l
+```
+
 
 3×3 stride1 2층이면 r=5, 3층이면 r=7. 깊은 층은 더 넓은 범위의 특징을 조합한다. 이는 가능한 최대 영역이며 실제 gradient의 영향 분포인 effective receptive field와 구분한다.
 
@@ -148,7 +177,11 @@ CNN에서 파라미터를 공유하는 지역 필터와 달리, ViT는 입력에
 
 224×224 RGB, P=16을 가정하면 14×14=196 patches, 한 patch에 16×16×3=768 scalar. flatten은 값을 일정한 순서로 펼칠 뿐 정보 추출을 수행하지 않는다. 각 patch에 공유하는 선형변환을 적용한다.
 
-$$N=(H/P)(W/P),\quad X_p\in\mathbb R^{N\times P^2C},\quad Z=X_pW_E+b_E$$
+
+```math
+N=(H/P)(W/P),\quad X_p\in\mathbb R^{N\times P^2C},\quad Z=X_pW_E+b_E
+```
+
 
 D=768이면 W_E는 [768,768], Z는 [196,768]. P=16, stride=16, out_channels=D인 Conv2d는 일치하는 weight 배치로 동일 연산을 구현할 수 있다. 실습에서 검증한다. 원래 ViT의 분류용 CLS 토큰을 더하면 197개이지만 생성형 VLM이 이를 반드시 사용하지는 않는다.
 
@@ -162,11 +195,19 @@ Patch는 문자나 객체 단위가 아니다. 한 patch에 여러 문자의 일
 
 RoPE는 벡터의 두 성분을 위치에 따라 회전한다.
 
-$$R(\theta)=\begin{bmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{bmatrix}$$
+
+```math
+R(\theta)=\begin{bmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{bmatrix}
+```
+
 
 q를 위치 m, k를 위치 n에서 각 주파수 ω로 회전시키면
 
-$$(R(m\omega)q)^T(R(n\omega)k)=q^TR((n-m)\omega)k$$
+
+```math
+(R(m\omega)q)^T(R(n\omega)k)=q^TR((n-m)\omega)k
+```
+
 
 회전행렬의 직교성으로 상대 위치가 내적에 반영된다. 2D는 일부 성분 쌍을 높이, 일부를 너비에 할당할 수 있으며 3D는 시간까지 포함한다. 이는 대표적 구성 방식이지 모든 구현의 정확한 정의는 아니다.
 
@@ -174,7 +215,11 @@ $$(R(m\omega)q)^T(R(n\omega)k)=q^TR((n-m)\omega)k$$
 
 Z:[N,D], W_Q/W_K/W_V:[D,D]를 가정한다. h heads이면 d=D/h. head 하나의 Q,K,V는 [N,d]. score=QK^T/√d는 [N,N]. softmax를 행별로 적용하고 V를 곱하면 [N,d]. concat하면 [N,D]로 돌아온다.
 
-$$A=\mathrm{softmax}(QK^T/\sqrt d),\quad O=AV$$
+
+```math
+A=\mathrm{softmax}(QK^T/\sqrt d),\quad O=AV
+```
+
 
 작은 예제: d=2, q=[1,0], k1=[1,0], k2=[0,1], v1=[2,0], v2=[0,4]. score=[0.707,0], softmax≈[0.670,0.330]. 출력≈[1.340,1.320]. 각 patch의 표현이 다른 patch의 값에 따라 변한다.
 
@@ -208,7 +253,11 @@ LayerNorm은 각 토큰의 feature 축에서 평균/분산을 계산하고 학�
 
 [CLIP (2021)](https://arxiv.org/abs/2103.00020)은 이미지와 그 설명을 짝으로 학습한다. 이미지 encoder f와 text encoder g는 서로 다른 입력을 정규화된 공통 차원의 벡터로 보낸다.
 
-$$v_i=f(I_i)/\|f(I_i)\|,\quad t_j=g(T_j)/\|g(T_j)\|$$
+
+```math
+v_i=f(I_i)/\|f(I_i)\|,\quad t_j=g(T_j)/\|g(T_j)\|
+```
+
 
 배치 B개의 이미지와 문장을 준비하면 similarity matrix [B,B]가 만들어진다. 예를 들어 정답 쌍을 대각선에 배치한다.
 
@@ -220,7 +269,11 @@ $$v_i=f(I_i)/\|f(I_i)\|,\quad t_j=g(T_j)/\|g(T_j)\|$$
 
 숫자는 설명용. $s_{ij}=v_i^Tt_j/\tau$, τ는 temperature.
 
-$$L_{I\to T}=-\frac1B\sum_i\log\frac{e^{s_{ii}}}{\sum_j e^{s_{ij}}}$$
+
+```math
+L_{I\to T}=-\frac1B\sum_i\log\frac{e^{s_{ii}}}{\sum_j e^{s_{ij}}}
+```
+
 
 텍스트에서 이미지를 찾는 역방향 loss도 계산하고 평균낸다. score가 [2,0]일 때 정답 확률≈.881, CE≈.127. [0,2]이면 정답 확률≈.119, CE≈2.127. 역전파는 encoder가 의미적으로 관련된 쌍의 score를 높이도록 학습시킨다.
 
@@ -230,7 +283,11 @@ CLIP은 retrieval이나 zero-shot classification에 유용하다. 그러나 전�
 
 [SigLIP (2023)](https://arxiv.org/abs/2303.15343)은 배치 전체 softmax 대신 이미지-텍스트 쌍마다 sigmoid 기반 목적함수를 적용한다. 정답 쌍 y=+1, 불일치 쌍 y=−1, score s=a v_i^Tt_j+b.
 
-$$L=-\frac1B\sum_{i,j}\log\sigma(y_{ij}s_{ij})$$
+
+```math
+L=-\frac1B\sum_{i,j}\log\sigma(y_{ij}s_{ij})
+```
+
 
 위는 논문의 배치 정규화 방식에 맞춘 표현이며 scale/bias는 학습 가능하다. softmax 정규화를 위해 전체 row/column이 필요하지 않지만, negative pair 계산/통신 비용이 사라지는 것은 아니다. 큰 배치에서 false negative(실제로 둘 다 고양이인 쌍 등)가 생길 수도 있다.
 
@@ -269,7 +326,11 @@ LLM의 hidden state h가 출력 단계에 도달하면 $z=hW_{lm}$ (W는 [Dl,V])
 
 이미지 I, 질문 x, 정답 y=(y1,...,yT)를 제공한다. Teacher forcing은 정답의 이전 토큰을 조건으로 다음 토큰을 예측하게 한다.
 
-$$L=-\sum_{t=1}^T\log p_\theta(y_t\mid I,x,y_{<t})$$
+
+```math
+L=-\sum_{t=1}^T\log p_\theta(y_t\mid I,x,y_{<t})
+```
+
 
 실제 SFT에서는 prompt/placeholder 영역의 loss를 masking할 수 있다. 한 training step에서 loss→LM head→LLM→projector→encoder로 gradient 경로가 이어진다. freeze한 파라미터는 update되지 않는다. encoder를 freeze해도 projector 또는 LLM은 학습할 수 있다. LLaVA 원형은 연결부 정렬 단계와 시각 instruction tuning 단계를 사용한다. 모든 현대 VLM이 동일 단계인 것은 아니다.
 
@@ -324,7 +385,11 @@ CTC도 전통적인 시퀀스 인식 학습을 이해하는 좋은 예다. frame
 
 가려진 '고양_'를 '고양이'로 읽으면 정답일 수도 있으나 보이는 획을 인식한 것인지 언어적 prior로 추측한 것인지 구분하기 어렵다. 개념적으로 Bayes 식:
 
-$$p(y\mid I)\propto p(I\mid y)p(y)$$
+
+```math
+p(y\mid I)\propto p(I\mid y)p(y)
+```
+
 
 시각적 증거와 언어적 prior가 모두 영향을 줄 수 있음을 보여주는 설명 모델이다. 일반 VLM이 이 두 확률을 독립적으로 계산한다는 주장이 아니다. 무작위 문자열, 동일한 시각 혼동 쌍(0/O, 1/l/I), 가려진 문자로 평가하면 언어적 보정의 영향을 분리하는 데 도움된다.
 
@@ -399,7 +464,11 @@ flowchart LR
 | output projection | 2ND² | 2ND² |
 | MLP D→rD→D | 2NDrD+2NrDD | 4rND² |
 
-$$F_{layer}=(8+4r)ND^2+4N^2D$$
+
+```math
+F_{layer}=(8+4r)ND^2+4N^2D
+```
+
 
 r=4, L layers이면 $F\approx L(24ND^2+4N^2D)$. Patch embedding 비용은 별도로 약 2N(P²C)D. Gated MLP는 projection이 세 개이므로 같은 intermediate dim F에서 약 6NDF. Window attention이면 해당 layer의 N²를 window별 n_w²의 합으로 대체한다.
 
@@ -420,7 +489,11 @@ r=4, L layers이면 $F\approx L(24ND^2+4N^2D)$. Patch embedding 비용은 별도
 
 Text S, visual M, 총 prompt T=S+M이라고 하자. insertion 아키텍처의 causal attention pair 수는 T(T+1)/2. 추가 pair 수는
 
-$$\Delta pairs=SM+M(M+1)/2$$
+
+```math
+\Delta pairs=SM+M(M+1)/2
+```
+
 
 QK와 AV의 주요 추가 FLOPs는 full causal attention이 실제 삼각 영역만 수행한다고 가정할 때 한 layer당 약 $4D\Delta pairs$. QKV/MLP 비용은 추가 M에 대해 대체로 선형이다. GQA의 Q/K/V projection 비용은 head 수에 맞춰 수정한다. Decode에서도 새 query가 추가 visual K,V를 참조하므로 이미지 비용은 encoder에서 끝나지 않는다. 다만 sliding window, MLA, hybrid attention 등은 별도 모델링한다.
 
@@ -428,7 +501,11 @@ QK와 AV의 주요 추가 FLOPs는 full causal attention이 실제 삼각 영역
 
 일반 GQA의 layer L, KV heads Hkv, head dim d, dtype bytes b, visual token M에 대해
 
-$$\Delta KV=2LMH_{kv}db$$
+
+```math
+\Delta KV=2LMH_{kv}db
+```
+
 
 예제 M=1600,L=64,Hkv=8,d=128,b=2 → 419,430,400 bytes = 400 MiB. 이는 전체 모델 논리 크기이며 GPU당 메모리가 아니다. TP로 KV heads를 균등하게 나눌 수 있다면 TP 수로 나뉘나, head 복제와 cache block 정렬 때문에 달라진다. MLA는 latent cache, hybrid는 각 layer별 cache spec으로 계산한다. encoder output cache와 LLM KV cache는 서로 다른 저장물이다.
 
