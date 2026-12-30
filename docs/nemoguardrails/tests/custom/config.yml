@@ -1,0 +1,19 @@
+models: []
+colang_version: "1.0"
+rails:
+  input:
+    flows:
+      - vectorscan check input
+custom_data:
+  vectorscan:
+    workers: 2
+    queue: 8
+    timeout_ms: 200
+    case_insensitive: true
+    rules:
+      - id: 1001
+        pattern: 'DRM.{0,30}(?:우회|해제)'
+      - id: 1002
+        pattern: '(?:우회|해제).{0,30}DRM'
+      - id: 1003
+        pattern: '(?:disable|bypass).{0,30}document protection'

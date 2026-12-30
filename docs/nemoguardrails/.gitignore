@@ -1,0 +1,10 @@
+/wheels/
+/.venv*/
+__pycache__/
+*.py[cod]
+*.log
+*.whl
+*.tar
+*.tar.gz
+*.zip
+.env

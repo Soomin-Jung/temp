@@ -1,0 +1,8 @@
+define bot refuse to respond
+  "입력 정책에 따라 요청을 처리할 수 없습니다."
+
+define subflow vectorscan check input
+  $blocked = execute check_vectorscan(text=$user_message)
+  if $blocked
+    bot refuse to respond
+    stop

@@ -1,0 +1,8 @@
+nemoguardrails==0.25.0
+hyperscan==0.9.1
+PyYAML==6.0.3
+httpx==0.28.1
+fastapi==0.141.1
+openai==3.76.1
+uvicorn==0.52.1
+socksio==1.0.0

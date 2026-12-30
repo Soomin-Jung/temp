@@ -1,0 +1,14 @@
+models: []
+colang_version: "1.0"
+rails:
+  input:
+    flows:
+      - regex check input
+  config:
+    regex_detection:
+      input:
+        case_insensitive: true
+        patterns:
+          - 'DRM.{0,30}(?:우회|해제)'
+          - '(?:우회|해제).{0,30}DRM'
+          - '(?:disable|bypass).{0,30}document protection'

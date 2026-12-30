@@ -1,0 +1,11 @@
+**
+!requirements.lock
+!install_overlay.py
+!wheels/
+!wheels/*.whl
+!src/
+!src/*.py
+!config/
+!config/config.yml
+!tests/
+!tests/smoke.py

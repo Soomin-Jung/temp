@@ -15,7 +15,7 @@
 
 ## 운영 및 도구
 
-- [NeMo Guardrails](docs/operations/nemo-guardrails.md)
+- [NeMo Guardrails](docs/nemoguardrails/README.md) — CPU 입력 검사, Vectorscan, 폐쇄망 빌드와 성능 비교
 - [Buzz HPC](docs/operations/buzz-hpc/README.md)
 - [Prometheus](docs/operations/prometheus/README.md)
 - [GPU maintenance](docs/operations/rhel-nvidia-gpu-maintenance.md)
