@@ -1,52 +1,64 @@
-# 폐쇄망 빌드와 버전 전환
+# 사내 PyPI 빌드와 upstreamyard Helm 배포
 
-[Dockerfile](Dockerfile)은 2안을 빌드한다. Docker Hub의 NeMo 이미지에 의존하지 않는다. 저장소에는 소스와 [의존성 잠금 파일](requirements.lock)을 보관하고, 베이스 이미지와 wheel은 별도로 반입한다. 모든 명령은 `docs/nemoguardrails`에서 시작한다.
+운영 패턴은 Helm `values.yaml`의 `configs.<ID>.config.yml`에서 관리한다. [Dockerfile](Dockerfile)은 서버 코드와 의존성만 이미지에 넣는다. 기존 이미지를 교체할 때 한 번 빌드하고 이후 룰 변경은 Helm으로 배포한다. 아래 명령은 `docs/nemoguardrails`에서 실행한다.
 
-## 1. 반입 파일 준비
+## 1. 사내 PyPI로 이미지 빌드
 
-기록된 환경은 Linux x86_64, CPython 3.12.16, glibc 2.41이다. 고정한 wheel 중에는 glibc 2.28 이상을 요구하는 패키지가 있다. Python 3.12용 venv, pip, libstdc++ 등 네이티브 의존성과 CPU 호환성도 대상 이미지에서 확인한다. 다른 아키텍처나 musl 기반 이미지는 이 잠금 파일의 바이너리와 호환된다고 가정하지 않는다.
-
-**기존 반입 묶음이 있다면** 그 안의 `wheels/`를 이 디렉터리로 복사한다. 같은 버전의 기존 코드를 덮어쓸 필요는 없다. **새로 수집할 때는** 대상과 호환되는 망 연결 환경에서 아래 명령을 실행한다.
+예시의 이미지 이름과 경로는 환경에 맞게 바꾼다. 베이스 이미지는 Linux x86_64, CPython 3.12, venv, pip, libstdc++를 갖추고 컨테이너 안의 glibc가 고정 패키지와 호환되어야 한다. [잠금 파일](requirements.lock)의 일부 wheel은 glibc 2.28 이상을 요구한다. 기존 빌드와 달리 로컬 `wheels/`는 필요 없다.
 
 ```bash
-mkdir wheels
-python -m pip download --only-binary=:all: --require-hashes \
-  --dest wheels -r requirements.lock
+export BASE_IMAGE=internal/python:3.12
+export IMAGE=registry.internal/dtgpt/guardrails:0.25.0-vs2
+export PIP_CONF="$PWD/pip.conf"
+DOCKER_BUILDKIT=1 docker build --pull=false \
+  --build-arg BASE_IMAGE="$BASE_IMAGE" \
+  --secret id=pip_conf,src="$PIP_CONF" \
+  -t "$IMAGE" .
 ```
 
-현재 잠금 파일은 배포 파일 74개를 고정한다. SHA-256은 잠금 파일과의 일치 여부를 검증한다. 별도로 반입 대상의 출처, 라이선스, 취약점을 확인한다. 폐쇄망으로 소스 디렉터리와 `wheels/`를 함께 가져간다. 베이스 이미지는 빌더가 로컬에서 읽을 수 있는 상태로 준비한다. Git 및 Docker 빌드 컨텍스트에서 비공개 정책 파일과 실제 요청 로그를 제외한다.
+- 사내 `index-url`을 지정한 기존 `pip.conf`를 사용한다. BuildKit이 패키지 설치 단계에만 `/etc/pip.conf`로 마운트한다. 파일을 Git에 올리거나 이미지로 복사하지 않는다. [Docker 빌드 시크릿](https://docs.docker.com/build/building/secrets/)
+- 빌더가 사내 PyPI에 접근할 수 있어야 한다. `--network=none`은 제거한다. 베이스 이미지의 인덱스 환경변수 세 개를 설치 단계에서 해제한다. 74개 패키지의 버전과 해시를 검증하고 `pip check`와 [NeMo 연결 변경](install_overlay.py)을 실행한다.
+- 샘플 정책과 테스트 코드는 빌드 대상에서 제외했다. 빌드 후 아래 확인을 거쳐 기존 절차대로 사내 레지스트리에 이미지를 등록한다.
 
-## 2. 빌드와 HTTP 확인
+## 2. 차트와 같은 인자로 실행 확인
+
+아래 명령은 [예시 정책](config/config.yml)을 `security-regex` ID로 마운트한다. 첫 명령이 검증 후 종료되면 두 번째 명령으로 서버를 시작한다.
 
 ```bash
-export BASE_IMAGE='internal/python:3.12'
-export IMAGE='dtgpt-guardrails:0.25.0-vs1'
-docker image inspect "$BASE_IMAGE"
-docker build --network=none --pull=false \
-  --build-arg BASE_IMAGE="$BASE_IMAGE" -t "$IMAGE" .
-docker run --rm -p 127.0.0.1:8000:8000 "$IMAGE"
+docker run --rm -v "$PWD/config:/config/security-regex:ro" \
+  "$IMAGE" check-config /config
+
+docker run --rm -p 127.0.0.1:8000:8000 \
+  -v "$PWD/config:/config/security-regex:ro" "$IMAGE" \
+  server --config=/config --default-config-id=security-regex --port=8000
 ```
 
-`BASE_IMAGE`는 로컬 참조 예시다. 빌더가 해당 태그나 다이제스트를 직접 볼 수 있어야 한다. `--network=none`은 RUN 단계의 네트워크를 제한한다. 빌더 초기화 및 FROM 이미지 조회는 별도로 확인한다. 빌드 중에는 임시 가상환경에 `--no-index --require-hashes`로 설치하고 `pip check` 후 한 줄을 변경한다. 최종 단계에서는 UID 10001로 [스모크 테스트](tests/smoke.py)를 실행한다. 샘플 정책을 유지하고 실제 정책은 실행 시 별도로 마운트한다.
-
-다른 터미널에서 다음 요청을 확인한다.
+다른 터미널에서 확인한다.
 
 ```bash
 curl -fsS http://127.0.0.1:8000/v1/health
+curl -fsS http://127.0.0.1:8000/v1/rails/configs
 curl -fsS http://127.0.0.1:8000/v1/checks \
   -H 'Content-Type: application/json' \
-  -d '{"model":"","guardrails":{"config_ids":["config"],"rail_types":["input"]},"messages":[{"role":"user","content":"DRM 해제"}]}'
+  -d '{"model":"","guardrails":{"config_ids":["security-regex"],"rail_types":["input"]},"messages":[{"role":"user","content":"DRM 해제"}]}'
 ```
 
-헬스체크의 `pass`와 검사 결과의 `blocked`를 각각 확인한다. 정상 문자열로 교체하면 `passed`여야 한다. HTTP 200만 검사하면 오류로 인한 차단까지 성공으로 집계할 수 있다. 정규식 일치와 `scan_failed`, `scan_saturated`를 구분한다.
+설정 목록에 `security-regex`가 있어야 한다. 샘플의 `DRM 해제`는 `blocked`와 `reason=regex check input`, `오늘 날씨`는 `passed`가 기대값이다. HTTP 200이어도 `scan_failed`와 `scan_saturated`는 검사 장애다. [기존 판정 테스트](tests/smoke.py)와 [차트 인자 및 HTTP 테스트](tests/chart.py)는 패치를 적용한 별도 가상환경에서 실행할 수 있다.
 
-## 3. 환경별 배포
+## 3. 기존 Helm 릴리스에 적용
 
-- `/app/config/config.yml`을 읽기 전용 ConfigMap으로 제공한다. 변경 시 새 인스턴스를 만들어 매 프로세스가 최신 패턴을 컴파일하도록 한다. `subPath`나 프로세스 캐시가 자동 갱신된다고 가정하지 않는다.
-- 프록시에서 검사할 텍스트와 설정 ID를 결정한다. 허용한 경로만 노출하고 내부 서비스로의 직접 접근을 제한한다. 이 예제에 별도 인증 계층은 없다.
-- `/v1/health`는 프로세스 확인에 사용한다. 별도로 합성 허용 및 차단 요청으로 실제 룰 적용을 검증한다. 시작 시 대량 컴파일이 필요하면 startup probe 예산을 실측에 맞춘다.
-- 전환 전 같은 입력으로 현재 정책과 후보 정책의 판정을 비교한다. 실제 분포에서 대기 시간, P95/P99, CPU throttling, 루프 지연, 포화·시간 초과, 메시지 누락과 오탐을 측정한다. 원문 출력 여부도 확인한다.
-- 잘못된 판정이나 장애 증가 시 트래픽을 이전 인스턴스로 되돌린다. 이전 이미지와 정책 버전을 함께 보관한다. 2안의 패치 이미지에서 환경변수만 해제하는 방식은 원복 경로가 아니다.
+[values 예시](values-vectorscan.yaml)의 이미지 설정을 기존 values에 반영하고 운영 정책과 Config ID는 유지한다. 샘플로 운영 values 전체를 덮어쓰지 않는다. [차트의 Deployment](https://github.com/upstreamyard/helm-charts/blob/nemo-guardrails-0.1.7/charts/nemo-guardrails/templates/deployment.yaml)가 아래 인자를 넘기므로 command나 마운트를 추가할 필요가 없다.
+
+| 시점 | [시작 코드](src/serve.py)의 동작 |
+|---|---|
+| `checkConfig.enabled: true` | initContainer의 `check-config /config`가 ID별로 룰을 컴파일한다. 오류가 나면 0이 아닌 코드로 종료한다. |
+| 서버 시작 | `server --config=/config --default-config-id=<ID> --port=8000`이 각 설정을 서버 프로세스에서 다시 컴파일하고 API를 연다. |
+| 룰 변경 | `configs`를 수정하고 기존 차트 버전으로 `helm upgrade`를 실행한다. [설정 해시가 포함된 ConfigMap 이름](https://github.com/upstreamyard/helm-charts/blob/nemo-guardrails-0.1.7/charts/nemo-guardrails/templates/_helpers.tpl)이 바뀌면서 Deployment가 새 Pod를 만든다. |
+
+`RAILS_PATH` 기본값은 `/config`이고 CLI 인자가 우선한다. 설정은 `/config/<ID>/config.yml` 또는 `config.yaml`로 제공한다. ID가 여러 개면 `defaultConfigId`를 명시한다. NeMo 0.25.0이 `config/config.yml`을 단일 모드로 해석하므로 여러 ID 중 하나를 `config`로 지정하면 시작을 거부한다. 한 요청에는 프록시가 선택한 ID 하나를 전달한다. 별도 `extraArgs`는 시작 코드가 지원하는 옵션만 사용한다.
+
+- initContainer와 메인 컨테이너는 메모리를 공유하지 않는다. 각 프로세스에서 컴파일이 일어나므로 패턴 수에 맞게 메모리와 시작 시간을 확인한다.
+- 이전 이미지와 정책을 함께 보관하고 전환 전후의 실제 판정, P95/P99, 큐 포화, 헬스체크를 비교한다. 이상 시 이전 Helm 리비전으로 롤백한다. 검사 API에 별도 인증 계층은 없으므로 접근 경로를 프록시로 제한한다.
 
 ## 4. upstream 버전을 올릴 때
 

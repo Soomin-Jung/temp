@@ -55,9 +55,24 @@ def compiled(patterns, caseless):
     return Scanner(patterns, caseless)
 
 
-def scanner_for(config):
+# Retain all mounted policies even if they exceed the small on-demand LRU.
+_warmed = {}
+
+
+def _key(config):
     options = config.rails.config.regex_detection.input
-    return compiled(tuple(options.patterns), options.case_insensitive)
+    return tuple(options.patterns), options.case_insensitive
+
+
+def scanner_for(config):
+    key = _key(config)
+    return _warmed.get(key) or compiled(*key)
+
+
+def warm_up(config):
+    scanner = scanner_for(config)
+    scanner.scan("warm up")
+    _warmed[_key(config)] = scanner
 
 
 @action(is_system_action=True)

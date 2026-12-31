@@ -1,6 +1,6 @@
 # NeMo Guardrails 입력 검사
 
-2026-12-30 · NeMo Guardrails 0.25.0 · Python 3.12 · CPU 전용 검증
+2026-12-31 · NeMo Guardrails 0.25.0 · Python 3.12 · CPU 전용 검증
 
 장문 요청을 검사하는 서비스의 후보로 **2안인 IORails와 Vectorscan 조합**을 선택했다. 요청 형식은 `POST /v1/checks`, 룰은 `rails.config.regex_detection.input.patterns`를 유지한다. 모델을 호출하지 않으므로 사용자 의도를 분류할 수 없다. 차단으로 확정할 수 있는 패턴만 등록하고 넓은 후보 탐지 룰은 별도로 검증한다.
 
@@ -11,15 +11,15 @@
 | 1 | 이 문서의 [구성 비교](#어떤-구성을-선택할-것인가)와 [응답 판정](#프록시가-확인할-응답) | 기본·1안·2안은 무엇이 다르고, 프록시는 정책 차단과 검사 장애를 어떻게 구분하는가? |
 | 2 | [성능 비교와 재현 방법](records/2026-12-30-benchmark.md) | 매칭 엔진만 바꿨을 때와 NeMo 실행 경로까지 바꿨을 때 `/v1/checks`의 지연·처리량·시간 초과는 어떻게 달라지는가? |
 | 3 | [실행 구조와 룰 작성](architecture.md) | 어떤 작업이 이벤트 루프에 남는가? Vectorscan에 기존 정규식을 옮길 때 무엇을 검증해야 하는가? |
-| 4 | [폐쇄망 빌드 및 운영](offline-build.md) | 어떤 파일을 반입하고, 이미지를 빌드한 뒤 어떻게 배포·검증·롤백하는가? |
+| 4 | [폐쇄망 빌드 및 운영](offline-build.md) | 사내 PyPI로 빌드하고 기존 Helm 차트에 어떻게 배포하는가? |
 
 ## 작업별 바로가기
 
 - **2안을 처음 배포할 때**는 [폐쇄망 빌드 절차](offline-build.md)의 1~3절을 순서대로 진행한다. [Dockerfile](Dockerfile)로 이미지를 한 번 빌드한 뒤 아래 예제 요청으로 통과와 차단을 모두 확인한다.
-- **룰만 변경할 때**는 [룰 작성 기준](architecture.md)과 [예시 YAML](config/config.yml)을 참고한다. 운영 룰을 ConfigMap으로 마운트했다면 이미지 재빌드 없이 ConfigMap을 갱신하고 Pod를 순차 재시작한다. [API 테스트](tests/smoke.py)의 샘플 판정과 실제 변경한 룰의 기대 결과를 구분한다.
+- **룰만 변경할 때**는 [Helm values 예시](values-vectorscan.yaml)처럼 기존 `configs`를 수정하고 `helm upgrade`를 실행한다. 이미지 재빌드는 필요 없다. 배포 후 [API 판정](#프록시가-확인할-응답)을 확인한다.
 - **코드를 검토할 때**는 [빌드 시 호출 대상 변경](install_overlay.py) → [서버 시작 및 설정 검증](src/serve.py) → [요청별 입력 검사](src/dtgpt_vectorscan.py) 순으로 읽는다.
 
-[기존 Helm 구성과 Safety Model 검토 기록](helm-and-models.md)은 참고 자료다. 현재 2안 배포에는 이 문서의 차트나 모델이 필요하지 않다.
+[기존 Helm 구성과 Safety Model 검토 기록](helm-and-models.md)은 참고 자료다. 2안은 같은 upstreamyard 차트에 자체 이미지와 모델 없는 입력 정책을 사용한다.
 
 ## 어떤 구성을 선택할 것인가
 
@@ -53,12 +53,12 @@ curl -sS http://127.0.0.1:8000/v1/checks \
   -H 'Content-Type: application/json' \
   -d '{
     "model": "",
-    "guardrails": {"config_ids":["config"],"rail_types":["input"]},
+    "guardrails": {"config_ids":["security-regex"],"rail_types":["input"]},
     "messages": [{"role":"user","content":"DRM 해제"}]
   }'
 ```
 
-`model`은 이 버전의 필수 필드다. 예제는 빈 문자열을 사용한다. 단일 설정 모드에서 `config_ids`는 설정 디렉터리 이름과 맞춘다. 프록시가 설정 ID, 검사 유형과 모델 필드를 고정한다. 이 예제는 텍스트 입력만 검사한다. 출력, 도구 인자, 이미지와 여러 메시지의 전체 검사 범위는 별도 검증이 필요하다.
+`model`은 이 버전의 필수 필드다. 예제는 빈 문자열을 사용한다. `config_ids`에는 Helm의 `configs` 아래 지정한 ID를 넣는다. 생략하면 `defaultConfigId`를 사용한다. 프록시가 설정 ID, 검사 유형과 모델 필드를 고정한다. 이 예제는 텍스트 입력만 검사한다. 출력, 도구 인자, 이미지와 여러 메시지의 전체 검사 범위는 별도 검증이 필요하다.
 
 ## 검증 범위
 

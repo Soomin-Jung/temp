@@ -1,12 +1,16 @@
 """Exercise the real NeMo ASGI startup and /v1/checks; sample config only."""
 
 import asyncio
+from pathlib import Path
 
 import httpx
 from nemoguardrails.server.api import llm_rails_instances
 
 import dtgpt_vectorscan as vs
-from serve import app, root
+from serve import app, configure
+
+root = Path(__file__).resolve().parents[1] / "config"
+configure(root)
 
 
 async def main():

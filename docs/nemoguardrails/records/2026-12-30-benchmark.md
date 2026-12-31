@@ -42,13 +42,13 @@
 
 ## 다시 측정하기
 
-[반입 절차](../offline-build.md)에 따라 `docs/nemoguardrails` 아래에 `wheels/`를 준비한다. 매번 **새 가상환경**에서 시작한다. 먼저 순정 패키지가 필요한 세 실험을 마치고 마지막에만 패치를 적용한다. 출력 로그에는 합성 요청 내용이 들어갈 수 있다.
+[사내 PyPI 설정](../offline-build.md)을 준비하고 `docs/nemoguardrails`에서 실행한다. 매번 **새 가상환경**에서 시작한다. 먼저 순정 패키지가 필요한 세 실험을 마치고 마지막에만 패치를 적용한다. 출력 로그에는 합성 요청 내용이 들어갈 수 있다.
 
 ```bash
 set -eu
 python -m venv .venv-bench
 . .venv-bench/bin/activate
-python -m pip install --no-index --only-binary=:all: --find-links=wheels --require-hashes -r requirements.lock
+PIP_CONFIG_FILE="$PWD/pip.conf" python -m pip install --only-binary=:all: --require-hashes -r requirements.lock
 python -m pip check
 export PYTHONPATH="$PWD/src" NEMO_GUARDRAILS_NO_USAGE_STATS=1 HF_HUB_OFFLINE=1
 for variant in base v1 io_re; do
@@ -58,6 +58,7 @@ done
 python install_overlay.py
 export NEMO_GUARDRAILS_IORAILS_ENGINE=1
 python tests/smoke.py
+python tests/chart.py
 python tests/bench.py v2 >/dev/null 2>v2.log
 grep '^BENCH' v2.log
 python tests/bench_engine.py

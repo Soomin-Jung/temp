@@ -2,7 +2,7 @@
 
 2026-11-30 작성 · 2026-12-30 분류 정리 · NeMo Guardrails 0.25.0
 
-> 이 문서는 기존 Helm 구성과 LLM 연동 후보를 보존한다. [CPU 입력 검사 구현](README.md)은 자체 빌드 이미지와 Vectorscan을 사용하며 아래 Helm 차트나 Safety Model을 사용하지 않는다. 커뮤니티 차트 0.1.7 및 모델 연동은 실제 배포 전 검증 대상이다.
+> 이 문서는 기존 Helm 구성과 LLM 연동 후보를 보존한다. [CPU 입력 검사 구현](README.md)은 자체 빌드 이미지와 Vectorscan을 사용하며 같은 차트에 [별도 values](values-vectorscan.yaml)를 적용한다. 아래 순정 이미지 및 Safety Model 설정은 과거 검토용이다. 커뮤니티 차트 0.1.7 및 모델 연동은 실제 배포 전 검증 대상이다.
 
 ## 구성과 책임
 

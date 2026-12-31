@@ -41,7 +41,7 @@ flowchart TD
 [Vectorscan](https://github.com/VectorCamp/vectorscan)은 Hyperscan에서 파생된 다중 패턴 매칭 라이브러리다. [Python 바인딩](https://python-hyperscan.readthedocs.io/en/latest/usage/)은 Linux에서 `hyperscan`으로 설치한다. 여기서 패턴 DB는 프로세스 메모리에 보관하는 컴파일 결과다.
 
 1. 설정을 읽을 때 NeMo의 [원본 검증기](https://github.com/NVIDIA-NeMo/Guardrails/blob/v0.25.0/nemoguardrails/library/regex/rail_config.py)가 먼저 Python `re`로 패턴을 검증한다.
-2. 패턴 튜플과 대소문자 옵션을 키로 Vectorscan DB를 프로세스별로 최대 네 세트 캐시한다. 초기화 중 한 번 스캔한다. 실제 작업 스레드의 scratch는 각 스레드가 최초 실행 시 만들고 재사용한다.
+2. 서버 시작 시 Helm Config ID별로 설정을 읽고 한 번 스캔한다. 패턴 튜플과 대소문자 옵션이 같으면 Vectorscan DB를 공유한다. 시작 시 로드한 DB는 프로세스에 유지하고, 추가 조합은 최대 네 세트의 LRU 캐시로 관리한다. 실제 작업 스레드의 scratch는 각 스레드가 최초 실행 시 만들고 재사용한다.
 3. 완성된 텍스트를 UTF-8로 인코딩하고 block 모드에서 한 번 호출한다. `UTF8`과 `UCP`를 활성화하고 `case_insensitive`가 참이면 `CASELESS`를 추가한다. `SINGLEMATCH`는 같은 ID를 한 블록에서 한 번만 보고한다.
 4. 일치한 ID는 YAML 순서대로 1부터 부여된다. 룰 순서를 바꾸면 번호가 달라지므로 감사 기록에는 정책 버전을 함께 보존한다. HTTP 응답에 모든 ID가 전송된다고 가정하지 않는다.
 
