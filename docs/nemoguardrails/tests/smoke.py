@@ -32,11 +32,11 @@ async def main():
             if (await client.get("/v1/health")).status_code != 200:
                 raise RuntimeError("Health failed")
             await check("오늘 날씨", "passed")
-            await check("Drm 해제", "blocked")
+            await check("Drm 해제", "passed")
             await check("우회" + "가" * 30 + "DRM", "blocked")
-            await check("DRM" + "가" * 31 + "해제", "passed")
-            await check("DRM\n해제", "passed")
-            await check("disable document protection", "blocked")
+            await check("DRM" + "가" * 31 + "우회", "passed")
+            await check("DRM\n우회", "passed")
+            await check("disable ESCORT", "blocked")
             for _ in range(5):
                 await asyncio.gather(
                     check("정상 요청", "passed"),

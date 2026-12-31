@@ -40,14 +40,22 @@ curl -fsS http://127.0.0.1:8000/v1/health
 curl -fsS http://127.0.0.1:8000/v1/rails/configs
 curl -fsS http://127.0.0.1:8000/v1/checks \
   -H 'Content-Type: application/json' \
-  -d '{"model":"","guardrails":{"config_ids":["security-regex"],"rail_types":["input"]},"messages":[{"role":"user","content":"DRM 해제"}]}'
+  -d '{"model":"","guardrails":{"config_ids":["security-regex"],"rail_types":["input"]},"messages":[{"role":"user","content":"DRM 우회"}]}'
 ```
 
-설정 목록에 `security-regex`가 있어야 한다. 샘플의 `DRM 해제`는 `blocked`와 `reason=regex check input`, `오늘 날씨`는 `passed`가 기대값이다. HTTP 200이어도 `scan_failed`와 `scan_saturated`는 검사 장애다. [기존 판정 테스트](tests/smoke.py)와 [차트 인자 및 HTTP 테스트](tests/chart.py)는 패치를 적용한 별도 가상환경에서 실행할 수 있다.
+설정 목록에 `security-regex`가 있어야 한다. `DRM 우회`는 `blocked`와 `reason=regex check input`, `오늘 날씨`는 `passed`가 기대값이다. HTTP 200이어도 `scan_failed`와 `scan_saturated`는 검사 장애다. [기존 판정 테스트](tests/smoke.py)와 [차트 인자 및 HTTP 테스트](tests/chart.py)는 패치를 적용한 별도 가상환경에서 실행할 수 있다.
+
+[정책 회귀 시험](tests/security_regex.py)은 Helm values를 직접 읽는다. NeMo 0.25.0과 연결 변경이 적용된 Python 가상환경에서 아래 명령을 실행한다.
+
+```bash
+export PYTHONPATH="$PWD/src" NEMO_GUARDRAILS_IORAILS_ENGINE=1
+export NEMO_GUARDRAILS_NO_USAGE_STATS=1 HF_HUB_OFFLINE=1
+python tests/security_regex.py
+```
 
 ## 3. 기존 Helm 릴리스에 적용
 
-[values 예시](values-vectorscan.yaml)의 이미지 설정을 기존 values에 반영하고 운영 정책과 Config ID는 유지한다. 샘플로 운영 values 전체를 덮어쓰지 않는다. [차트의 Deployment](https://github.com/upstreamyard/helm-charts/blob/nemo-guardrails-0.1.7/charts/nemo-guardrails/templates/deployment.yaml)가 아래 인자를 넘기므로 command나 마운트를 추가할 필요가 없다.
+이미 2안 이미지를 사용 중이면 [Helm 설정](values-vectorscan.yaml)에서 `configs.security-regex.config.yml` 블록만 기존 values에 반영한다. 이미지 주소는 예시이므로 릴리스의 실제 주소와 다른 Config ID, 리소스 설정을 유지한다. [차트의 Deployment](https://github.com/upstreamyard/helm-charts/blob/nemo-guardrails-0.1.7/charts/nemo-guardrails/templates/deployment.yaml)가 아래 인자를 넘기므로 command나 마운트를 추가할 필요가 없다.
 
 | 시점 | [시작 코드](src/serve.py)의 동작 |
 |---|---|

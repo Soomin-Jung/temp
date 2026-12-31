@@ -2,13 +2,16 @@ models: []
 colang_version: "1.0"
 rails:
   input:
-    flows:
-      - regex check input
+    flows: [regex check input]
   config:
     regex_detection:
       input:
         case_insensitive: true
+        # 두 키워드 사이 0~30자. 점은 LF를 넘지 않으므로 두 버전이 섞이지 않는다.
         patterns:
-          - 'DRM.{0,30}(?:우회|해제)'
-          - '(?:우회|해제).{0,30}DRM'
-          - '(?:disable|bypass).{0,30}document protection'
+          # 1~2. 사내 보안 솔루션 · 대상 → 행위 / 행위 → 대상
+          - '(?:escort|에스코트).{0,30}(?:우회|해제|무력화|복호화|후킹|크랙|강제종료|bypass|decrypt|hook|disable|kill|crack)'
+          - '(?:우회|해제|무력화|복호화|후킹|크랙|강제종료|bypass|decrypt|hook|disable|kill|crack).{0,30}(?:escort|에스코트)'
+          # 3~4. 일반 보안 용어 · 해제, 후킹, 강제종료, hook, disable, kill 제외
+          - '(?:drm|보안솔루션|문서보안|dlp).{0,30}(?:우회|무력화|복호화|크랙|뚫는|bypass|decrypt|crack)'
+          - '(?:우회|무력화|복호화|크랙|뚫는|bypass|decrypt|crack).{0,30}(?:drm|보안솔루션|문서보안|dlp)'

@@ -16,7 +16,7 @@
 ## 작업별 바로가기
 
 - **2안을 처음 배포할 때**는 [폐쇄망 빌드 절차](offline-build.md)의 1~3절을 순서대로 진행한다. [Dockerfile](Dockerfile)로 이미지를 한 번 빌드한 뒤 아래 예제 요청으로 통과와 차단을 모두 확인한다.
-- **룰만 변경할 때**는 [Helm values 예시](values-vectorscan.yaml)처럼 기존 `configs`를 수정하고 `helm upgrade`를 실행한다. 이미지 재빌드는 필요 없다. 배포 후 [API 판정](#프록시가-확인할-응답)을 확인한다.
+- **룰만 변경할 때**는 [탐지 조건과 전처리](architecture.md#security-regex-입력-정책)를 확인하고 [Helm 설정](values-vectorscan.yaml)의 `configs.security-regex`를 기존 values에 반영한 뒤 `helm upgrade`를 실행한다. 이미지 재빌드는 필요 없다. 배포 후 [API 판정](#프록시가-확인할-응답)을 확인한다.
 - **코드를 검토할 때**는 [빌드 시 호출 대상 변경](install_overlay.py) → [서버 시작 및 설정 검증](src/serve.py) → [요청별 입력 검사](src/dtgpt_vectorscan.py) 순으로 읽는다.
 
 [기존 Helm 구성과 Safety Model 검토 기록](helm-and-models.md)은 참고 자료다. 2안은 같은 upstreamyard 차트에 자체 이미지와 모델 없는 입력 정책을 사용한다.
@@ -46,7 +46,7 @@ flowchart TD
     D -->|기타| E
 ```
 
-샘플 설정으로 서버를 실행한 후 다음 요청은 HTTP 200과 `status=blocked`를 반환한다. 같은 요청에서 `content`를 `오늘 날씨`로 바꾸면 `passed`가 반환된다.
+다음 예시는 vLLM-proxy가 원문과 정규화본을 한 메시지로 전달한 경우다. `drm우회`가 일치해 HTTP 200과 `status=blocked`가 반환된다. `content`를 `DRM 해제`로 바꾸면 일반 그룹의 행위 목록에 해제가 없어 `passed`가 반환된다.
 
 ```bash
 curl -sS http://127.0.0.1:8000/v1/checks \
@@ -54,7 +54,7 @@ curl -sS http://127.0.0.1:8000/v1/checks \
   -d '{
     "model": "",
     "guardrails": {"config_ids":["security-regex"],"rail_types":["input"]},
-    "messages": [{"role":"user","content":"DRM 해제"}]
+    "messages": [{"role":"user","content":"D.R.M 우 회\ndrm우회"}]
   }'
 ```
 
@@ -62,7 +62,7 @@ curl -sS http://127.0.0.1:8000/v1/checks \
 
 ## 검증 범위
 
-- **확인함** — 고정된 wheel 74개로 오프라인 설치, 패치 적용, 프로세스 내부 API 판정 26건, 룰 컴파일 횟수, 헬스체크, 합성 부하 비교.
+- **확인함** — 고정된 wheel 74개로 오프라인 설치, 패치 적용, [정책 판정 437건](tests/security_regex.py), 기본 API 시험 26건, 룰 컴파일 횟수, 헬스체크, 합성 부하 비교.
 - **현장 확인 필요** — 대상 베이스 이미지의 빌드 및 CPU 호환성, Kubernetes 배포, 실제 요청 분포의 P95/P99, 프록시 오류 처리와 정책 승인.
 
 [저장소 목차](../../README.md) · [다음 ② 성능 비교와 재현 방법](records/2026-12-30-benchmark.md)
