@@ -63,4 +63,4 @@ python lock.py
 git diff -- requirements.in requirements.lock
 ```
 
-[목차](README.md) · [엔진과 룰](architecture.md)
+[이전 ③ 실행 구조와 룰 작성](architecture.md) · [목차로 돌아가기](README.md) · [배포 후 API 확인](README.md#프록시가-확인할-응답)

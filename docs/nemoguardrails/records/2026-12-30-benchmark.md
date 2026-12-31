@@ -63,4 +63,4 @@ grep '^BENCH' v2.log
 python tests/bench_engine.py
 ```
 
-[목차](../README.md) · [실행 경로](../architecture.md)
+[이전 ① 구성 비교와 응답 판정](../README.md) · [다음 ③ 실행 구조와 룰 작성](../architecture.md)
