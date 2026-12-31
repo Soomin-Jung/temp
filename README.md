@@ -15,6 +15,7 @@
 
 ## 운영 및 도구
 
+- [Copyparty 모델 반입](docs/operations/copyparty/README.md) — Kong 하위 경로, NFS 저장, CLI 이어 올리기와 무결성 검증
 - [NeMo Guardrails](docs/nemoguardrails/README.md) — CPU 입력 검사, Vectorscan, 폐쇄망 빌드와 성능 비교
 - [Buzz HPC](docs/operations/buzz-hpc/README.md)
 - [Prometheus](docs/operations/prometheus/README.md)

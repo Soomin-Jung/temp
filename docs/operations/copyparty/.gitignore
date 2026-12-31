@@ -1,0 +1,7 @@
+.env
+copyparty.conf
+copyparty.conf.*
+!copyparty.conf.example
+state/
+u2c.py
+*.sha256

@@ -1,0 +1,37 @@
+[global]
+  i: 0.0.0.0
+  p: 3923
+  http-only
+
+  # Kong은 경로를 유지하고 X-Forwarded-For 맨 끝에 원래 접속 IP를 추가한다.
+  rp-loc: /copyparty
+  ipa: ${KONG_SOURCE_IP}/32
+  xff-src: ${KONG_SOURCE_IP}/32
+  xff-hdr: x-forwarded-for
+  rproxy: -1
+
+  # 파일 인덱스와 미완료 업로드 상태는 로컬 영구 디스크에 둔다.
+  e2d
+  hist: /state/hists
+  snap-wri: 60
+  snap-drop: 4320
+
+  unpost: 0
+  no-del
+  no-mv
+  no-cp
+  no-dav
+  no-readme
+  no-logues
+  no-html
+  wo-up-readme
+  xvol
+
+[accounts]
+  # 로컬 사본에서만 콜론 뒤에 공백과 전용 암호를 입력한다.
+  uploader:
+
+[/]
+  /w
+  accs:
+    w: uploader

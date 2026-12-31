@@ -1,0 +1,24 @@
+# 기존 Kong 구성에 병합할 발췌본. 운영 DB 전체를 이 파일로 교체하지 않는다.
+services:
+  - name: model-upload
+    protocol: http
+    host: 192.0.2.20
+    port: 3923
+    connect_timeout: 10000
+    read_timeout: 300000
+    write_timeout: 300000
+    retries: 0
+    routes:
+      - name: copyparty
+        hosts: [gateway.example.com]
+        paths: [/copyparty]
+        protocols: [http]
+        strip_path: false
+        path_handling: v0
+        preserve_host: true
+        request_buffering: false
+        response_buffering: false
+        plugins:
+          - name: ip-restriction
+            config:
+              allow: ["198.51.100.15/32"]
