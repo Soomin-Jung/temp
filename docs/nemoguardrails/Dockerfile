@@ -26,6 +26,7 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 # Fail the build if an entrypoint dependency is missing from the build context.
 COPY src/serve.py src/dtgpt_vectorscan.py /app/src/
+COPY tools/bench_db.py /app/tools/bench_db.py
 
 ENV PYTHONPATH=/app/src \
     NEMO_GUARDRAILS_IORAILS_ENGINE=1 \

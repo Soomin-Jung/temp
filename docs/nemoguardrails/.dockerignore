@@ -11,3 +11,5 @@ certs/**/*.pfx
 !src/
 !src/serve.py
 !src/dtgpt_vectorscan.py
+!tools/
+!tools/bench_db.py

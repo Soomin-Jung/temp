@@ -15,6 +15,7 @@
 
 ## 작업별 바로가기
 
+- **운영 로그로 지연을 측정할 때**는 [DB 벤치마크 실행법](db-benchmark.md)에 따라 [bench_db.py](tools/bench_db.py)를 실행한다. 최근 1,000건의 두 JSONB 필드를 합쳐 실제 입력 길이별 응답 시간과 검사 실패를 집계한다.
 - **2안을 처음 배포할 때**는 [폐쇄망 빌드 절차](offline-build.md)의 1~3절을 순서대로 진행한다. [Dockerfile](Dockerfile)로 이미지를 한 번 빌드한 뒤 아래 예제 요청으로 통과와 차단을 모두 확인한다.
 - **룰만 변경할 때**는 [탐지 조건과 전처리](architecture.md#security-regex-입력-정책)를 확인하고 [Helm 설정](values-vectorscan.yaml)의 `configs.security-regex`를 기존 values에 반영한 뒤 `helm upgrade`를 실행한다. 이미지 재빌드는 필요 없다. 배포 후 [API 판정](#프록시가-확인할-응답)을 확인한다.
 - **코드를 검토할 때**는 [빌드 시 호출 대상 변경](install_overlay.py) → [서버 시작 및 설정 검증](src/serve.py) → [요청별 입력 검사](src/dtgpt_vectorscan.py) 순으로 읽는다.

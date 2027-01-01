@@ -13,7 +13,7 @@
 | `sources.list` | `/etc/apt/sources.list` | 사내 APT 설정을 복사한다. 현재 빌드는 APT를 실행하지 않는다. |
 
 ```bash
-export IMAGE=registry.internal/dtgpt/guardrails:0.25.0-vs3
+export IMAGE=registry.internal/dtgpt/guardrails:0.25.0-vs4
 docker build --pull=false \
   --build-arg DOCKER_REGISTRY=internal.domain.net/docket-registry-proxy \
   --build-arg BUILDER_IMAGE=library/python:3.12 \
@@ -24,10 +24,10 @@ docker run --rm "$IMAGE" --help
 
 - 이미지 주소와 태그는 실제 레지스트리에 맞춘다. `DOCKER_REGISTRY`는 프로토콜과 끝 슬래시를 제외한 저장소 접두어다. Dockerfile의 기본값과 같으면 세 인자는 생략 가능하다. `--help`에서 `server`와 `check-config`가 보여야 한다.
 - 빌더와 런타임은 같은 CPython 3.12 버전, CPU 아키텍처와 호환되는 시스템 라이브러리를 사용한다. 같은 이미지 다이제스트를 지정하면 환경 차이를 줄일 수 있다. Debian Trixie로 고정하려면 사내에 해당 태그가 있는지 확인하고 두 인자에 모두 `library/python:3.12-trixie`를 지정한다. [잠금 파일](requirements.lock)은 Linux x86_64에서 검증했으며 일부 wheel은 glibc 2.28 이상을 요구한다.
-- 빌더가 사내 PyPI에 접근할 수 있어야 한다. 설치 단계에서 인덱스 환경변수 세 개를 해제하고 패키지 74개의 버전과 해시를 확인한 후 `pip check`와 [NeMo 연결 변경](install_overlay.py)을 실행한다. 로컬 `wheels/`는 필요 없다.
+- 빌더가 사내 PyPI에 접근할 수 있어야 한다. 설치 단계에서 인덱스 환경변수 세 개를 해제하고 패키지 75개의 버전과 해시를 확인한 후 `pip check`와 [NeMo 연결 변경](install_overlay.py)을 실행한다. 로컬 `wheels/`는 필요 없다.
 - `COPY`로 가져온 파일은 builder 레이어와 캐시에 남을 수 있다. 인증이 필요한 환경은 `COPY pip.conf /etc/pip.conf`를 제거하고 `RUN unset ...`을 `RUN --mount=type=secret,id=pip_conf,target=/etc/pip.conf,required=true unset ...`으로 바꾼 뒤 빌드 시 `--secret id=pip_conf,src=./pip.conf`를 추가한다. 이 경우 [.dockerignore](.dockerignore)에서도 `!pip.conf`를 제거한다. [Docker 빌드 시크릿](https://docs.docker.com/build/building/secrets/)
 - CA 파일을 복사하면 해당 경로에서 읽을 수 있다. 시스템 신뢰 저장소는 별도로 관리한다. 런타임에는 빌더의 인증서와 설정 파일이 복사되지 않는다. HTTPS로 내부 모델을 호출한다면 런타임의 CA 신뢰도 확인한다. 베이스 이미지 다운로드에 필요한 인증서는 빌더 호스트에 설정한다.
-- 운영 정책과 테스트 코드는 이미지에서 제외한다. 아래 검증 후 기존 절차대로 새 태그로 등록한다.
+- 운영 정책과 회귀 테스트는 이미지에서 제외한다. [DB 벤치마크](db-benchmark.md)용 `/app/tools/bench_db.py`와 PostgreSQL 드라이버는 포함한다. 아래 검증 후 기존 절차대로 새 태그로 등록한다.
 
 ## 2. 차트와 같은 인자로 실행 확인
 

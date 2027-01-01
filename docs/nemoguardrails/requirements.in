@@ -6,3 +6,5 @@ fastapi==0.141.1
 openai==3.76.1
 uvicorn==0.52.1
 socksio==1.0.0
+psycopg2-binary==2.9.11
+aiohttp==3.14.5

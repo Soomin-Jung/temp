@@ -1,0 +1,88 @@
+# PostgreSQL 로그로 입력 길이별 /v1/checks 지연 측정
+
+[bench_db.py](tools/bench_db.py)는 기존 생성 로그를 읽어 한 행당 한 번씩 NeMo 입력 검사 API를 호출한다. 이미지에 포함된 파일은 `/app/tools/bench_db.py`다. 운영 서버가 시작할 때 자동 실행되지는 않는다.
+
+## 1. 실행 위치와 준비
+
+[빌드 절차](offline-build.md)에 따라 스크립트와 PostgreSQL 드라이버가 포함된 이미지로 한 번 갱신한다. DB 계정은 측정용 프로세스에만 전달한다. 사용자 메시지와 도구 정의가 포함되므로 대상 서비스의 접근 제어, 요청 본문 로깅 및 추적 설정을 먼저 확인한다.
+
+- 같은 Pod에서 실행하면 기본 주소 `http://127.0.0.1:8000`으로 Pod 하나를 측정한다. 클라이언트도 같은 Pod의 CPU와 메모리를 쓴다.
+- 여러 레플리카의 처리와 네트워크 영향을 보려면 별도 벤치마크 Pod에서 허가된 내부 Service를 `--base-url http://서비스명:8000`으로 지정한다. 끝에 `/v1/checks`는 자동으로 붙는다. HTTP 연결을 재사용하므로 모든 레플리카에 균등하게 분산된다고 가정할 수 없다.
+- 운영 로그로 부하를 주기 전 격리된 환경에서 시작한다. `--demo`는 DB에 연결하지 않고 합성 데이터를 사용하지만 지정한 API는 실제로 호출한다.
+
+```bash
+/opt/venv/bin/python /app/tools/bench_db.py --demo --limit 100
+```
+
+예약된 정책 ID는 `security-regex`다. 검사 전에 `일반 문서` 통과와 `DRM 우회` 정책 차단을 확인한다. 실패하면 DB를 열지 않는다. 두 요청은 집계에서 제외한다. 설정 ID, 검사 종류와 모델은 아래처럼 고정한다.
+
+```json
+{
+  "model": "",
+  "guardrails": {"config_ids": ["security-regex"], "rail_types": ["input"]},
+  "messages": [{"role": "user", "content": "[{\"content\":\"예시\"}]\n{\"tools\":[]}"}]
+}
+```
+
+## 2. 최근 1,000건 재생
+
+셸에서 아래 예시의 접속 변수만 실제 값으로 바꾼다. 테이블은 `테이블명` 또는 `스키마명.테이블명` 형식이다. 호스트는 `PGHOST` 또는 `DBHOST`를 사용한다. 아래 첫 명령은 기본 동시성 1로 측정한다.
+
+```bash
+export PGHOST=db.internal PGPORT=5432 PGUSER=log_reader
+export PGDATABASE=example PGLOGTABLE=public.generation_log
+/opt/venv/bin/python /app/tools/bench_db.py --prompt-password
+```
+
+대화형 터미널에서 비밀번호를 입력한다. 자동화 시 읽기 전용 계정과 보호된 `PGPASSFILE`을 사용하고 `--prompt-password`를 뺀다. 기존 libpq의 TLS 설정을 따른다. 출력 파일, 이미지, Git 및 명령 인자에 비밀번호를 넣지 않는다.
+
+```bash
+/opt/venv/bin/python /app/tools/bench_db.py --prompt-password \
+  --normalize --limit 1000 --concurrency 4 --timeout-ms 10000 --batch-size 16
+```
+
+| 옵션 | 기본값 | 의미 |
+|---|---|---|
+| `--limit` | 1000 | 최신 행부터 최대 이 수만큼 재생 |
+| `--concurrency` | 1 | 한 번에 진행할 HTTP 요청 수 |
+| `--batch-size` | 16 | 서버 커서에서 읽어 미리 직렬화할 행 수. 동시성 이상으로 설정 |
+| `--normalize` | 꺼짐 | 원문 두 필드에 NFKC·소문자·영숫자 및 한글 등을 남긴 정규화본 추가 |
+| `--timeout-ms` | 10000 | 클라이언트에서 응답 본문까지 기다리는 전체 제한. 서버의 스캔 제한과 별도 |
+| `--output-dir` | `/tmp` | 새 리포트 디렉터리를 만들 쓰기 가능한 부모 경로 |
+
+### 조회와 문자열 구성
+
+```sql
+SELECT COALESCE(user_msg::text, 'null'), COALESCE(user_opt::text, 'null')
+FROM <테이블>
+ORDER BY request_time DESC NULLS LAST
+LIMIT 1000
+```
+
+- 대화 이력, 역할, 도구 스키마와 옵션을 그대로 포함한 두 JSON 텍스트를 LF 하나로 구분해 단일 사용자 메시지로 전송한다. SQL NULL도 `null`로 보존한다. 각 필드 자체가 문자열, 배열, 객체, 숫자여도 동일하게 처리한다. 데이터 타입이 JSONB이므로 공백과 키 순서는 최초 전송한 텍스트와 달라질 수 있다.
+- `--normalize`를 켜면 필드별로 정규화하여 비어 있지 않고 원문과 다른 버전을 LF로 추가한다. 원문과 정규화본을 합친 실제 전송 `content`의 글자 수로 분류한다. 토큰 수나 HTTP 전송 바이트 수와는 다르다.
+- 사용자 메시지만 선별하는 운영 경로와 비교하면 도구 설명이나 과거 대화 때문에 길이와 차단 비율이 커질 수 있다. 로그의 차단 정답은 알 수 없으므로 성능과 응답 분포를 측정하는 용도로 사용한다.
+- 읽기 전용 트랜잭션의 서버 커서를 통해 조회한다. 실행 중 트랜잭션이 열려 있으므로 고부하 환경에서는 읽기 복제본을 권장한다. DB 문장 제한은 60초다. 긴 요청에서는 `--batch-size`를 줄여 메모리와 커서 유휴 시간을 조절한다. 매 실행마다 최신 행을 다시 조회하므로 서로 다른 실행의 샘플이 달라질 수 있다.
+
+## 3. 결과 해석
+
+요청 JSON을 인코딩한 후 `POST`를 시작하기 직전부터 응답 본문을 전부 받은 직후까지 단조 시계로 측정한다. DB 조회, 정규화, 직렬화와 응답 JSON 판독은 측정에서 제외한다. 연결 수립과 네트워크, 서버 대기 및 처리 시간은 포함한다. 실패한 요청은 재시도하지 않는다.
+
+출력 표에서 `n = passed + blocked + errors`다. 구간은 1,024, 4,096, 8,192, 16,384, 32,768, 65,536, 131,072, 262,144, 524,288자에서 나뉜다. 표본이 있는 구간과 전체 합계만 표시한다. 백분위수는 정렬 후 순위 올림 방식이며, 구간별 표본이 적으면 P99가 최댓값과 같아질 수 있다.
+
+| 파일 | 확인할 내용 |
+|---|---|
+| `summary.csv` | 구간별 건수, 평균·P50·P90·P95·P99·최대 ms와 실패 사유별 건수 |
+| `samples.csv` | 조회 순번, 글자 수, 구간, UTF-8 바이트, HTTP 상태, 판정 분류, 소요 ms |
+| `run.json` | 입력 모드, 실제 건수, 동시성, 구간 경계와 타임아웃 |
+
+콘솔과 일반 지연 열은 정상 판정만 포함한다. `blocked`는 정책 일치 사유가 `regex check input`인 경우만 센다. CSV의 `all_*` 열은 실패와 시간 초과까지 포함한 관측 시간이다. 시간 초과의 관측 시간은 서버의 실제 완료 시간이 아니다. HTTP 200이어도 `scan_saturated`와 `scan_failed`는 오류다. 오류가 있는 경우 파일을 쓴 후 종료 코드 1을 반환한다. 연결 준비나 DB 조회 자체가 실패하면 리포트를 완성하지 않는다.
+
+리포트에 원문, 응답 본문, 인증정보를 쓰지 않는다. 기본 출력은 Pod 재생성 시 사라질 수 있다. 콘솔 마지막의 `Reports` 경로를 복사해 필요하면 다음처럼 내려받는다.
+
+```bash
+kubectl cp -n inference -c nemo-guardrails \
+  POD_NAME:/tmp/nemo-bench-XXXXXXXX ./nemo-report
+```
+
+[목차](README.md) · [탐지 규칙](architecture.md) · [합성 벤치마크와 비교](records/2026-12-30-benchmark.md)
