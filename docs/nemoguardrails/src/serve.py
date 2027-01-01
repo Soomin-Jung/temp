@@ -61,12 +61,23 @@ def configure(root, default_id=None, *, check_only=False):
         try:
             cfg = RailsConfig.from_path(str(path))
             reason = IORails.unsupported_reason(cfg)
-            if reason or cfg.models or list(cfg.rails.input.flows) != ["regex check input"]:
+            flows = list(cfg.rails.input.flows)
+            # Keep the CPU-only policy strict. NeMo selects the engine per config.
+            if policy_id == "security-regex" and (
+                reason or cfg.models or flows != ["regex check input"]
+            ):
                 raise ValueError(reason or "Expected a model-free regex input configuration")
-            vs.warm_up(cfg)
+            if reason and (cfg.rails.tool_call.per_tool or cfg.rails.tool_result.per_tool):
+                raise ValueError(f"Per-tool rails require IORails: {reason}")
+
+            # Warm only input regex rails, including those in mixed policies.
+            # Loading a semantic policy must not call its model during startup.
+            if "regex check input" in flows:
+                vs.warm_up(cfg)
         except Exception as exc:
             raise RuntimeError(f"Invalid configuration: {policy_id}") from exc
-        print(f"Validated Vectorscan input policy: {policy_id}", flush=True)
+        engine = "LLMRails fallback" if reason else "IORails"
+        print(f"Loaded policy: {policy_id} ({engine})", flush=True)
 
     if not check_only:
         app.default_config_id = default_id or next(iter(policies))
