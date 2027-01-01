@@ -9,3 +9,5 @@ __pycache__/
 *.zip
 .env
 pip.conf
+/certs/
+/sources.list

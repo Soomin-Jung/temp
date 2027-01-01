@@ -1,5 +1,13 @@
 **
+!certs/
+!certs/**
+certs/**/*.key
+certs/**/*.p12
+certs/**/*.pfx
+!pip.conf
+!sources.list
 !requirements.lock
 !install_overlay.py
 !src/
-!src/*.py
+!src/serve.py
+!src/dtgpt_vectorscan.py
