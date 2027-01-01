@@ -60,9 +60,34 @@ class ReplayTests(unittest.TestCase):
                     "row", "chars", "bucket", "utf8_bytes", "http", "result", "elapsed_ms"])
                 self.assertEqual(len(list(reader)), 101)
 
+    def test_kst_boundary(self):
+        day = b.kst_date("20270101")
+        self.assertEqual(day, b.kst_date("2027-01-01"))
+        self.assertEqual(b.lower_bound(day, "KST"), "2027-01-01 00:00:00+09:00")
+        self.assertEqual(b.lower_bound(day, "UTC"), "2026-12-31 15:00:00+00:00")
+        with self.assertRaises(argparse.ArgumentTypeError):
+            b.kst_date("20270230")
+
+    def test_explain_only(self):
+        import psycopg2
+        env = {"PGHOST": "localhost", "PGDATABASE": "example", "PGLOGTABLE": "public.logs"}
+        conn = MagicMock()
+        cur = conn.cursor.return_value.__enter__.return_value
+        with patch.dict(os.environ, env), patch.object(psycopg2, "connect", return_value=conn) as connect, \
+                patch.object(sys, "argv", ["bench_db.py", "--explain", "--db-timeout-ms", "120000"]), \
+                patch.object(b, "measure") as measure:
+            self.assertEqual(b.main(), 0)
+        measure.assert_not_called()
+        self.assertIn("statement_timeout=120000", connect.call_args.kwargs["options"])
+        query, params = cur.execute.call_args.args
+        self.assertIn("EXPLAIN ", repr(query))
+        self.assertNotIn("ANALYZE", repr(query))
+        self.assertEqual(params, ("2027-01-01 00:00:00+09:00", 1000))
+
     def test_cursor(self):
         import psycopg2
-        args = argparse.Namespace(prompt_password=False, batch_size=2, limit=1000)
+        args = argparse.Namespace(prompt_password=False, batch_size=2, limit=1000,
+                                  since_kst=b.kst_date("20270101"), naive_tz="KST", db_timeout_ms=60000)
         env = {"PGHOST": "localhost", "PGDATABASE": "example", "PGLOGTABLE": "public.logs"}
         conn = MagicMock()
         cur = conn.cursor.return_value.__enter__.return_value
@@ -72,8 +97,10 @@ class ReplayTests(unittest.TestCase):
         self.assertIn("default_transaction_read_only=on", connect.call_args.kwargs["options"])
         conn.cursor.assert_called_once_with(name="nemo_log_replay")
         query, params = cur.execute.call_args.args
-        self.assertEqual(params, (1000,))
-        self.assertIn("ORDER BY request_time DESC NULLS LAST", repr(query))
+        self.assertEqual(params, ("2027-01-01 00:00:00+09:00", 1000))
+        self.assertIn("WHERE request_time >= %s", repr(query))
+        self.assertIn("ORDER BY request_time DESC", repr(query))
+        self.assertNotIn("NULLS LAST", repr(query))
         self.assertIn("Identifier('public', 'logs')", repr(query))
         self.assertIn("user_msg::text", repr(query))
         self.assertIn("user_opt::text", repr(query))

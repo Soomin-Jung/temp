@@ -24,7 +24,9 @@
 }
 ```
 
-## 2. 최근 1,000건 재생
+## 2. 한국시간 기준일 이후 최신 1,000건 재생
+
+기본 범위는 **2027-01-01 00:00:00 KST 이상**이다. 해당 범위 안에서 최신 1,000건까지 읽는다. 기준일을 바꾸려면 `--since-kst 20270102`처럼 지정한다. 매 실행의 `run.json`에 날짜와 DB 시간 제한을 기록한다.
 
 셸에서 아래 예시의 접속 변수만 실제 값으로 바꾼다. 테이블은 `테이블명` 또는 `스키마명.테이블명` 형식이다. 호스트는 `PGHOST` 또는 `DBHOST`를 사용한다. 아래 첫 명령은 기본 동시성 1로 측정한다.
 
@@ -43,6 +45,10 @@ export PGDATABASE=example PGLOGTABLE=public.generation_log
 
 | 옵션 | 기본값 | 의미 |
 |---|---|---|
+| `--since-kst` | 2027-01-01 | 한국시간 자정 포함. YYYYMMDD 또는 YYYY-MM-DD |
+| `--naive-tz` | KST | 시간대가 없는 timestamp 열에 저장된 시각의 기준. UTC로 저장했다면 UTC 지정 |
+| `--db-timeout-ms` | 60000 | 이 DB 연결의 문장별 제한 시간(ms). HTTP 제한과 독립적 |
+| `--explain` | 꺼짐 | 예상 실행 계획만 출력하고 종료. API 호출과 리포트 작성 생략 |
 | `--limit` | 1000 | 최신 행부터 최대 이 수만큼 재생 |
 | `--concurrency` | 1 | 한 번에 진행할 HTTP 요청 수 |
 | `--batch-size` | 16 | 서버 커서에서 읽어 미리 직렬화할 행 수. 동시성 이상으로 설정 |
@@ -55,14 +61,34 @@ export PGDATABASE=example PGLOGTABLE=public.generation_log
 ```sql
 SELECT COALESCE(user_msg::text, 'null'), COALESCE(user_opt::text, 'null')
 FROM <테이블>
-ORDER BY request_time DESC NULLS LAST
+WHERE request_time >= '2027-01-01 00:00:00+09:00'
+ORDER BY request_time DESC
 LIMIT 1000
 ```
 
 - 대화 이력, 역할, 도구 스키마와 옵션을 그대로 포함한 두 JSON 텍스트를 LF 하나로 구분해 단일 사용자 메시지로 전송한다. SQL NULL도 `null`로 보존한다. 각 필드 자체가 문자열, 배열, 객체, 숫자여도 동일하게 처리한다. 데이터 타입이 JSONB이므로 공백과 키 순서는 최초 전송한 텍스트와 달라질 수 있다.
 - `--normalize`를 켜면 필드별로 정규화하여 비어 있지 않고 원문과 다른 버전을 LF로 추가한다. 원문과 정규화본을 합친 실제 전송 `content`의 글자 수로 분류한다. 토큰 수나 HTTP 전송 바이트 수와는 다르다.
 - 사용자 메시지만 선별하는 운영 경로와 비교하면 도구 설명이나 과거 대화 때문에 길이와 차단 비율이 커질 수 있다. 로그의 차단 정답은 알 수 없으므로 성능과 응답 분포를 측정하는 용도로 사용한다.
-- 읽기 전용 트랜잭션의 서버 커서를 통해 조회한다. 실행 중 트랜잭션이 열려 있으므로 고부하 환경에서는 읽기 복제본을 권장한다. DB 문장 제한은 60초다. 긴 요청에서는 `--batch-size`를 줄여 메모리와 커서 유휴 시간을 조절한다. 매 실행마다 최신 행을 다시 조회하므로 서로 다른 실행의 샘플이 달라질 수 있다.
+- 읽기 전용 트랜잭션의 서버 커서를 통해 조회한다. 실행 중 트랜잭션이 열려 있으므로 고부하 환경에서는 읽기 복제본을 권장한다. 기본 DB 문장 제한은 60초다. 긴 요청에서는 `--batch-size`를 줄여 메모리와 커서 유휴 시간을 조절한다. 매 실행마다 최신 행을 다시 조회하므로 서로 다른 실행의 샘플이 달라질 수 있다.
+
+### SQLSTATE 57014 확인
+
+`57014`는 PostgreSQL의 쿼리 취소다. 60초 직후 실패하면 `statement_timeout`을 의심할 수 있다. DB 로그에서 시간 초과인지 외부 취소인지 확인한다. `--timeout-ms`는 HTTP 전용이다.
+
+```bash
+/opt/venv/bin/python /app/tools/bench_db.py --prompt-password --explain --since-kst 20270101
+```
+
+- `--explain`은 같은 SELECT에 `EXPLAIN`만 붙인다. `ANALYZE`를 실행하지 않는다. 실제 응답 시간은 별도로 측정한다.
+- 일반적인 단일 열 B-tree에서 `Limit` 아래 `Index Scan Backward`와 `Index Cond`가 보이면 날짜 범위와 정렬에 인덱스를 활용하는 계획이다. 인덱스 정의에 따라 순방향 스캔도 가능하다. 전체 순차 조회와 별도 정렬이 보이면 인덱스 정의, 통계와 파티션 구성을 확인한다.
+- `request_time` 열에는 함수나 형변환을 적용하지 않는다. 하한으로 NULL이 제외되므로 기본 B-tree 역순과 일치하도록 `DESC`로 정렬한다. [PostgreSQL 인덱스 정렬](https://www.postgresql.org/docs/current/indexes-ordering.html)
+- `timestamptz`에는 오프셋이 적용된다. `timestamp without time zone`은 오프셋을 무시하므로 UTC 시각을 저장했다면 `--naive-tz UTC`를 붙인다. 이때 기본 하한의 바인딩 값은 `2026-12-31 15:00:00+00:00`이다. [PostgreSQL 시간 타입](https://www.postgresql.org/docs/current/datatype-datetime.html)
+- 벤치마크 의존성이 이미 포함된 Pod에서 스크립트만 시험하려면 저장소의 `docs/nemoguardrails`에서 아래 명령을 실행한다. Pod 내부에서는 `/app/tools/bench_db.py` 대신 `/tmp/bench_db.py`를 사용한다. 파일은 Pod 교체 시 사라질 수 있다.
+
+```bash
+kubectl exec -i -n inference POD_NAME -c nemo-guardrails -- \
+  sh -c 'cat > /tmp/bench_db.py' < tools/bench_db.py
+```
 
 ## 3. 결과 해석
 

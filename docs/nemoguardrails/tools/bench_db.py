@@ -14,8 +14,9 @@ import tempfile
 import time
 import unicodedata
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -24,9 +25,30 @@ DECISIONS = {"passed", "blocked"}
 QUERY = """
 SELECT COALESCE(user_msg::text, 'null'), COALESCE(user_opt::text, 'null')
 FROM {}
-ORDER BY request_time DESC NULLS LAST
+WHERE request_time >= %s
+ORDER BY request_time DESC
 LIMIT %s
 """
+KST = timezone(timedelta(hours=9))
+
+
+def kst_date(value):
+    try:
+        day = date.fromisoformat(value)
+        if value in (day.isoformat(), day.strftime("%Y%m%d")):
+            return day
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("Expected a KST date as YYYYMMDD or YYYY-MM-DD")
+
+
+def lower_bound(day, naive_tz):
+    # libpq sends an ISO string. PostgreSQL infers the column type, so an aware
+    # timestamp respects the offset and a naive timestamp uses the wall time.
+    midnight = datetime.combine(day, datetime.min.time(), tzinfo=KST)
+    if naive_tz == "UTC":
+        midnight = midnight.astimezone(timezone.utc)
+    return midnight.isoformat(sep=" ")
 
 
 @dataclass(frozen=True)
@@ -109,7 +131,8 @@ async def check(session, url, item):
     return Sample(number, chars, nbytes, (end - start) / 1e6, status, result)
 
 
-def db_batches(args):
+@contextmanager
+def db_query(args):
     import psycopg2
     from psycopg2 import sql
 
@@ -125,12 +148,27 @@ def db_batches(args):
     # libpq reads PGPORT, PGUSER, PGPASSFILE, PGSSLMODE, etc. No DSN in argv.
     with closing(psycopg2.connect(
         host=host, application_name="nemo_regex_bench", connect_timeout=10,
-        options="-c default_transaction_read_only=on -c statement_timeout=60000",
+        options=f"-c default_transaction_read_only=on -c statement_timeout={args.db_timeout_ms}",
         **options,
     )) as conn:
         conn.set_client_encoding("UTF8")
+        query = sql.SQL(QUERY).format(sql.Identifier(*table))
+        yield conn, query, (lower_bound(args.since_kst, args.naive_tz), args.limit)
+
+
+def explain(args):
+    from psycopg2 import sql
+
+    with db_query(args) as (conn, query, params), conn.cursor() as cur:
+        cur.execute(sql.SQL("EXPLAIN ") + query, params)
+        for line, in cur:
+            print(line)
+
+
+def db_batches(args):
+    with db_query(args) as (conn, query, params):
         with conn.cursor(name="nemo_log_replay") as cur:
-            cur.execute(sql.SQL(QUERY).format(sql.Identifier(*table)), (args.limit,))
+            cur.execute(query, params)
             while rows := cur.fetchmany(args.batch_size):
                 yield rows
 
@@ -228,7 +266,7 @@ def write_csv(path, rows):
 
 def report(args, samples):
     if not samples:
-        raise SystemExit("No rows returned.")
+        raise SystemExit("No rows returned. Check the table and --since-kst date.")
     dest = Path(tempfile.mkdtemp(prefix="nemo-bench-", dir=args.output_dir))
     summary = list(summarize(samples))
     write_csv(dest / "summary.csv", summary)
@@ -241,6 +279,9 @@ def report(args, samples):
                 "limit": args.limit, "rows": len(samples), "concurrency": args.concurrency,
                 "batch_size": args.batch_size, "timeout_ms": args.timeout_ms,
                 "config_id": "security-regex", "cuts": CUTS}
+    if not args.demo:
+        settings.update(since_kst=args.since_kst.isoformat(), naive_tz=args.naive_tz,
+                        db_timeout_ms=args.db_timeout_ms)
     (dest / "run.json").write_text(json.dumps(settings, indent=2) + "\n")
     print(json.dumps(settings))
     print("Latency in ms for passed + policy blocked (nearest rank)")
@@ -257,6 +298,12 @@ def report(args, samples):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=1000)
+    parser.add_argument("--since-kst", type=kst_date, default="2027-01-01",
+                        help="Inclusive KST start date (default: 20270101)")
+    parser.add_argument("--naive-tz", choices=("KST", "UTC"), default="KST",
+                        help="Storage timezone for timestamp without time zone (default: KST)")
+    parser.add_argument("--db-timeout-ms", type=int, default=60000,
+                        help="PostgreSQL statement timeout, separate from HTTP timeout")
     parser.add_argument("--concurrency", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--timeout-ms", type=int, default=10000)
@@ -264,13 +311,22 @@ def main():
     parser.add_argument("--output-dir", default="/tmp", help="Existing parent of a new report directory")
     parser.add_argument("--normalize", action="store_true", help="Append compact NFKC/lowercase versions")
     parser.add_argument("--prompt-password", action="store_true", help="Prompt for PostgreSQL password")
-    parser.add_argument("--demo", action="store_true", help="Send synthetic cases without a DB connection")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--demo", action="store_true", help="Send synthetic cases without a DB connection")
+    mode.add_argument("--explain", action="store_true", help="Only show the DB plan, no ANALYZE or API calls")
     args = parser.parse_args()
-    if not Path(args.output_dir).is_dir() or not os.access(args.output_dir, os.W_OK):
+    if not args.explain and (
+        not Path(args.output_dir).is_dir() or not os.access(args.output_dir, os.W_OK)
+    ):
         parser.error("Choose a writable parent directory with --output-dir")
+    if not 1 <= args.db_timeout_ms <= 2147483647:
+        parser.error("--db-timeout-ms must be between 1 and 2147483647")
     if not (1 <= args.concurrency <= args.batch_size and args.limit > 0 and args.timeout_ms > 0):
         parser.error("Require 1 <= concurrency <= batch-size, positive limit and timeout")
     try:
+        if args.explain:
+            explain(args)
+            return 0
         return report(args, asyncio.run(measure(args)))
     except ModuleNotFoundError as exc:
         print(f"Missing dependency: {exc.name}. Use the benchmark image and /opt/venv/bin/python.",
@@ -280,6 +336,10 @@ def main():
         # DB and HTTP exceptions can include credentials, URLs and raw request data.
         print(f"Benchmark failed: {type(exc).__name__} SQLSTATE={getattr(exc, 'pgcode', None)}",
               file=sys.stderr)
+        if getattr(exc, "pgcode", None) == "57014":
+            print(f"PostgreSQL canceled the query (statement_timeout={args.db_timeout_ms} ms). "
+                  "Check --explain, --since-kst and DB logs before raising --db-timeout-ms.",
+                  file=sys.stderr)
         return 2
 
 
