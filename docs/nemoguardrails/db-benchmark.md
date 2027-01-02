@@ -24,6 +24,27 @@
 }
 ```
 
+### 다른 네임스페이스의 순정 NeMo 확인
+
+이미 벤치마크 의존성이 설치된 Pod라면 이미지를 다시 빌드하지 않고 최신 스크립트만 임시로 복사할 수 있다. 로컬의 `docs/nemoguardrails`에서 실행한다. `inference`는 벤치마크 Pod가 있는 네임스페이스 예시다.
+
+```bash
+POD=bench-pod-name
+kubectl exec -i -n inference "$POD" -c nemo-guardrails -- \
+  sh -c 'cat > /tmp/bench_db.py' < tools/bench_db.py
+```
+
+아래는 벤치마크 Pod 안에서 `test` 네임스페이스의 `nemo-guardrails` Service를 호출하는 예시다. 실제 Service 이름과 네임스페이스, Service 포트로 바꾼다. `--preflight-only`는 위의 두 요청만 보낸 뒤 DB 연결과 리포트 생성 없이 종료한다.
+
+```bash
+BASE=http://nemo-guardrails.test:8000
+/opt/venv/bin/python /tmp/bench_db.py --base-url "$BASE" --preflight-only
+```
+
+순정 NeMo 0.25.0의 LLMRails는 차단 시 `reason`을 생략하고 `rail`에 `regex check input`을 반환할 수 있다. 구버전 스크립트는 이를 `unknown_block`으로 분류했다. 최신 스크립트에서도 같은 오류가 나면 해당 Service의 `security-regex` 입력 정책과 응답의 `rail`, `reason`을 확인한다.
+
+두 배포를 비교할 때는 같은 벤치마크 Pod에서 각각의 Service로 호출한다. 양쪽의 패턴과 측정 옵션을 맞추고, 아래 DB 재생 명령에서도 임시 파일 경로와 `--base-url "$BASE"`를 유지한다.
+
 ## 2. 한국시간 기준일 이후 최신 1,000건 재생
 
 기본 범위는 **2027-01-01 00:00:00 KST 이상**이다. 해당 범위 안에서 최신 1,000건까지 읽는다. 기준일을 바꾸려면 `--since-kst 20270102`처럼 지정한다. 매 실행의 `run.json`에 날짜와 DB 시간 제한을 기록한다.
@@ -102,7 +123,7 @@ kubectl exec -i -n inference POD_NAME -c nemo-guardrails -- \
 | `samples.csv` | 조회 순번, 글자 수, 구간, UTF-8 바이트, HTTP 상태, 판정 분류, 소요 ms |
 | `run.json` | 입력 모드, 실제 건수, 동시성, 구간 경계와 타임아웃 |
 
-콘솔과 일반 지연 열은 정상 판정만 포함한다. `blocked`는 정책 일치 사유가 `regex check input`인 경우만 센다. CSV의 `all_*` 열은 실패와 시간 초과까지 포함한 관측 시간이다. 시간 초과의 관측 시간은 서버의 실제 완료 시간이 아니다. HTTP 200이어도 `scan_saturated`와 `scan_failed`는 오류다. 오류가 있는 경우 파일을 쓴 후 종료 코드 1을 반환한다. 연결 준비나 DB 조회 자체가 실패하면 리포트를 완성하지 않는다.
+콘솔과 일반 지연 열은 정상 판정만 포함한다. `status`가 `blocked`이면 `reason`이 `regex check input`인 경우만 정책 차단으로 센다. `reason`이 없거나 `null` 또는 빈 문자열이면 `rail`에 같은 기준을 적용한다. CSV의 `all_*` 열은 실패와 시간 초과까지 포함한 관측 시간이다. 시간 초과의 관측 시간은 서버의 실제 완료 시간이 아니다. HTTP 200이어도 `scan_saturated`와 `scan_failed`는 오류다. 오류가 있는 경우 파일을 쓴 후 종료 코드 1을 반환한다. 연결 준비나 DB 조회 자체가 실패하면 리포트를 완성하지 않는다.
 
 리포트에 원문, 응답 본문, 인증정보를 쓰지 않는다. 기본 출력은 Pod 재생성 시 사라질 수 있다. 콘솔 마지막의 `Reports` 경로를 복사해 필요하면 다음처럼 내려받는다.
 

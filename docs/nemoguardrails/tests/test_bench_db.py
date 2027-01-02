@@ -42,6 +42,16 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(b.classify(200, b'{"status":"blocked"}'), "unknown_block")
         self.assertEqual(b.classify(200, b'{"status":"blocked","reason":"regex check input"}'), "blocked")
 
+    def test_stock_and_custom_regex_verdicts(self):
+        verdict = {"status": "blocked", "rail": "regex check input"}
+        self.assertEqual(b.classify(200, json.dumps(verdict)), "blocked")
+        for reason in (None, "", "regex check input"):
+            self.assertEqual(b.classify(200, json.dumps(dict(verdict, reason=reason))), "blocked")
+        for reason in ("scan_failed", "scan_saturated", "unsupported_input"):
+            self.assertEqual(b.classify(200, json.dumps(dict(verdict, reason=reason))), reason)
+        for data in (dict(verdict, reason="other_error"), dict(verdict, rail="other rail")):
+            self.assertEqual(b.classify(200, json.dumps(data)), "unknown_block")
+
     def test_percentiles_and_private_reports(self):
         rows = [b.Sample(i, 5, 6, i, 200, "passed") for i in range(1, 101)]
         rows.append(b.Sample(101, 65536, 100000, 3000, 0, "timeout"))

@@ -103,10 +103,14 @@ def classify(status, raw):
     if verdict.get("status") != "blocked":
         return "invalid_response"
     reason = verdict.get("reason")
-    if reason == "regex check input":
-        return "blocked"
     if reason in ("scan_failed", "scan_saturated", "unsupported_input"):
         return reason
+    # Stock LLMRails 0.25 can report the triggering rail without a reason.
+    # Never let a rail name override a nonempty failure or unknown reason.
+    if reason == "regex check input" or (
+        reason in (None, "") and verdict.get("rail") == "regex check input"
+    ):
+        return "blocked"
     return "unknown_block"
 
 
@@ -205,6 +209,10 @@ async def measure(args):
                     f"Preflight expected {expected}, got {sample.result} "
                     f"(HTTP {sample.http}). Check URL, timeout and security-regex policy."
                 )
+            if args.preflight_only:
+                print(f"Preflight OK: {sample.result} (HTTP {sample.http})")
+        if args.preflight_only:
+            return results
         source = demo_batches if args.demo else db_batches
         with closing(source(args)) as batches:
             for rows in batches:
@@ -312,10 +320,12 @@ def main():
     parser.add_argument("--normalize", action="store_true", help="Append compact NFKC/lowercase versions")
     parser.add_argument("--prompt-password", action="store_true", help="Prompt for PostgreSQL password")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--preflight-only", action="store_true",
+                      help="Only verify pass/block via two synthetic requests, without DB or reports")
     mode.add_argument("--demo", action="store_true", help="Send synthetic cases without a DB connection")
     mode.add_argument("--explain", action="store_true", help="Only show the DB plan, no ANALYZE or API calls")
     args = parser.parse_args()
-    if not args.explain and (
+    if not (args.explain or args.preflight_only) and (
         not Path(args.output_dir).is_dir() or not os.access(args.output_dir, os.W_OK)
     ):
         parser.error("Choose a writable parent directory with --output-dir")
@@ -327,7 +337,8 @@ def main():
         if args.explain:
             explain(args)
             return 0
-        return report(args, asyncio.run(measure(args)))
+        samples = asyncio.run(measure(args))
+        return 0 if args.preflight_only else report(args, samples)
     except ModuleNotFoundError as exc:
         print(f"Missing dependency: {exc.name}. Use the benchmark image and /opt/venv/bin/python.",
               file=sys.stderr)
