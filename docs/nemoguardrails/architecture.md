@@ -2,9 +2,25 @@
 
 ## 동기 연산은 어디에 남는가
 
-[0.25.0의 API 핸들러](https://github.com/NVIDIA-NeMo/Guardrails/blob/v0.25.0/nemoguardrails/server/api.py)는 `check_async()`를 기다린다. 기본 [LLMRails](https://github.com/NVIDIA-NeMo/Guardrails/blob/v0.25.0/nemoguardrails/rails/llm/llmrails.py)는 대화 생성을 끈 상태에서도 `generate_async()`와 Colang 이벤트 처리를 거친다. 이 경로 자체가 LLM 추론을 뜻하지는 않는다.
+**순정 LLMRails와 순정 IORails 모두 HTTP 이벤트 루프에서 정규표현식을 실행했다.** IORails를 켜면 액션을 호출하는 경로가 짧아진다. 입력 검사를 별도 스레드에 맡기는 부분은 2안의 [Vectorscan 액션](src/dtgpt_vectorscan.py#L78-L103)이 담당한다.
 
-[기본 Regex 액션](https://github.com/NVIDIA-NeMo/Guardrails/blob/v0.25.0/nemoguardrails/library/regex/actions.py)은 사전 컴파일된 패턴을 순회하며 `compiled.search(text)`를 동기 호출한다. 호출 스레드가 이벤트 루프를 실행하고 있다면 검사 중 다른 코루틴이 대기한다. 이벤트 생성, 직렬화, 상세 로그 포맷팅에도 CPU 시간이 든다. 아래 실험은 전체 지연을 측정했으며 각 함수의 CPU 점유율은 측정하지 않았다.
+[NeMo 0.25.0 API 핸들러](https://github.com/NVIDIA-NeMo/Guardrails/blob/v0.25.0/nemoguardrails/server/api.py#L924-L963)는 `check_async()`를 호출한다. [LLMRails](https://github.com/NVIDIA-NeMo/Guardrails/blob/v0.25.0/nemoguardrails/rails/llm/llmrails.py)는 대화 생성을 꺼도 `generate_async()`와 Colang 이벤트 처리를 거친다. 이 경로 자체가 LLM 추론을 뜻하지는 않는다. IORails는 [CompiledRail](https://github.com/NVIDIA-NeMo/Guardrails/blob/v0.25.0/nemoguardrails/guardrails/compiled_rail.py#L274-L282)을 통해 등록된 액션을 호출한다.
+
+두 순정 경로는 같은 [`detect_regex_pattern`](https://github.com/NVIDIA-NeMo/Guardrails/blob/v0.25.0/nemoguardrails/library/regex/actions.py#L70-L124)을 사용한다. 이 함수는 `async def`로 선언되어 있지만 사전 컴파일한 패턴마다 `compiled.search(text)`를 동기 호출한다. 첫 일치 후에도 모든 일치 항목을 수집하므로 마지막 패턴까지 순회한다. 그동안 같은 루프의 다른 요청과 헬스체크가 대기할 수 있다.
+
+### 로컬 실행 스레드 추적
+
+Python 3.12에서 세 서버에 같은 `security-regex` 정책으로 `POST /v1/checks` 입력 검사를 요청했다. 각 프로세스에서 HTTP 요청을 받은 시점의 이벤트 루프를 기록하고, 함수 호출 시점의 스레드와 실행 중인 루프를 대조했다. 표는 한 요청에서 관측한 호출을 요약한다.
+
+| 구성 | 액션 호출 경로 | 매칭 함수 | 매칭 스레드 | HTTP 루프에서 매칭 |
+|---|---|---|---|---|
+| 순정 LLMRails | `execute_action` → 기본 액션 | `re.Pattern.search` | `MainThread` | 예 |
+| 순정 IORails | `_invoke` → 기본 액션 | `re.Pattern.search` | `MainThread` | 예 |
+| 2안 IORails | `_invoke` → Vectorscan 액션 | `Scanner.scan` | `vs_0` | 아니요 |
+
+2안에서도 액션 진입과 작업 제출은 `MainThread`에서 수행한다. `pool.submit()`으로 워커에 동기 스캔을 맡기고 `asyncio.wrap_future()`로 완료를 기다리는 동안 HTTP 루프는 다른 작업을 처리할 수 있다. `vs_0`은 이번 요청을 맡은 워커 이름이다. 요청 처리 전부가 워커로 이동하지는 않으므로 직렬화, 로깅, 루프 지연은 별도로 확인한다.
+
+이 추적은 매칭이 실행된 위치를 확인한 결과다. [운영 로그 재생 결과](records/2027-01-02-checks.md)와 [합성 부하 시험](records/2026-12-30-benchmark.md)은 응답시간과 오류를 서로 다른 조건에서 측정했다.
 
 ```mermaid
 flowchart TD
@@ -13,10 +29,9 @@ flowchart TD
     B --> D["IORails와 Rails Manager"]
     C --> E["기본 Regex Action"]
     C --> F["1안 Custom Action"]
-    D --> G["2안 내장 Regex Rail"]
-    D --> H["원인 구분용 순정 IORails"]
-    E --> I["패턴별 re.search"]
-    H --> I
+    D -->|2안| G["내장 Regex Rail의 Vectorscan 액션"]
+    D -->|순정| E
+    E --> I["이벤트 루프에서 패턴별 re.search"]
     F --> J["스레드 풀에서 Vectorscan 실행"]
     G --> J
     I --> K["판정 반환"]
